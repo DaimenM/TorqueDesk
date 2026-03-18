@@ -1,7 +1,7 @@
 #include "TorqueNetworkManager.h"
 
 TorqueNetworkManager::TorqueNetworkManager(QObject *parent)
-    : QObject(parent), baseUrl("http://localhost:6967")
+    : QObject(parent), baseUrl("http://localhost:6967") // For now, we hardcode the backend URL. In a real app, this might come from a config file or environment variable.
 {
 
   // Initialize the Qt network engine
