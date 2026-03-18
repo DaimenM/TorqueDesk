@@ -6,6 +6,15 @@
 #include "../JwtManager.h"
 
 using json = nlohmann::json;
+
+namespace
+{
+bool canAccessUserRoute(const std::optional<AuthInfo> &auth, UserId userId)
+{
+    return auth.has_value() && auth->userId == userId;
+}
+} // namespace
+
 //  Main router — dispatches to private sub-handler coroutines
 // =====================================================================
 
@@ -39,11 +48,19 @@ CustomersHandler::handle(const http::request<http::string_body> &req,
                                              "Not found", ver, ka);
     }
 
+    if (path_parts.size() < 2 || path_parts[0] != "users")
+        co_return http_utils::make_error(http::status::not_found,
+                                         "Not found", ver, ka);
+
     // All remaining routes require a numeric userId in path_parts[1]
     UserId userId = http_utils::parse_int(path_parts[1]);
     if (userId < 0)
         co_return http_utils::make_error(http::status::bad_request,
                                          "Invalid user ID", ver, ka);
+
+    if (!canAccessUserRoute(auth, userId))
+        co_return http_utils::make_error(http::status::forbidden,
+                                         "Forbidden", ver, ka);
 
     // ── GET | PATCH | DELETE  /users/{id} ────────────────────────────
     if (path_parts.size() == 2 && path_parts[0] == "users")
@@ -228,10 +245,7 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
     resultDto.token = token;
 
     // Serialize and return
-    auto response = http_utils::make_json_response(http::status::created, json(resultDto), ver, ka);
-    response.set(http::field::set_cookie,
-                 "session_token=" + token + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400");
-    co_return response;
+    co_return http_utils::make_json_response(http::status::created, json(resultDto), ver, ka);
 }
 
 // POST /auth/login
@@ -305,11 +319,7 @@ CustomersHandler::loginUser(const http::request<http::string_body> &req,
     resultDto.token = token;
 
     // Serialize the DTO instantly using the json() cast
-    auto response = http_utils::make_json_response(http::status::ok, json(resultDto), ver, ka);
-
-    response.set(http::field::set_cookie,
-                 "session_token=" + token + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400");
-    co_return response;
+    co_return http_utils::make_json_response(http::status::ok, json(resultDto), ver, ka);
 }
 
 // POST /auth/logout
@@ -320,11 +330,7 @@ CustomersHandler::logoutUser(unsigned ver, bool ka)
         {"success", true},
         {"message", "Logged out"}};
 
-    auto response = http_utils::make_json_response(http::status::ok, responseBody, ver, ka);
-    // expire cookie to log out
-    response.set(http::field::set_cookie,
-                 "session_token=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
-    co_return response;
+    co_return http_utils::make_json_response(http::status::ok, responseBody, ver, ka);
 }
 
 // =====================================================================

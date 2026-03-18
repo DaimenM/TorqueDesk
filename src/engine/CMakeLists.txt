@@ -31,6 +31,7 @@ add_library(TorqueEngine STATIC
 # Link libraries this engine needs
 target_link_libraries(TorqueEngine
     PUBLIC
+    TorqueShared
     nlohmann_json::nlohmann_json
     SQLiteCpp
     ${SODIUM_LIBRARY}

@@ -141,4 +141,21 @@ namespace http_utils
     return {};
   }
 
+  /// Extract a bearer token from the Authorization header.
+  /// Returns empty string if the header is missing or malformed.
+  inline std::string parse_bearer_token(
+      const http::request<http::string_body> &req)
+  {
+    auto it = req.find(http::field::authorization);
+    if (it == req.end())
+      return {};
+
+    std::string_view header = it->value();
+    constexpr std::string_view prefix = "Bearer ";
+    if (header.substr(0, prefix.size()) != prefix)
+      return {};
+
+    return std::string(header.substr(prefix.size()));
+  }
+
 } // namespace http_utils

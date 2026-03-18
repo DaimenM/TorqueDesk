@@ -4,7 +4,7 @@
 #include <QString>
 
 #include "../api/TorqueNetworkManager.h"
-#include "../../engine/DTO.h"
+#include "torquedesk/DTO.h"
 
 class AuthService : public QObject
 {

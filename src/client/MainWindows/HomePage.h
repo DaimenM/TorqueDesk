@@ -7,6 +7,7 @@
 #define HOMEPAGE_H
 
 #include <QWidget>
+#include <QString>
 
 #include <memory>
 
@@ -20,7 +21,18 @@ class QSpacerItem;
 class HomePage : public QWidget{
     Q_OBJECT
 public:
+    /**
+     * @brief Construct the post-login home screen.
+     * @param parent Parent widget for Qt ownership.
+     */
     HomePage(QWidget *parent = nullptr);
+
+    /**
+     * @brief Update the heading shown on the page.
+     * @param title New title text for the authenticated user's landing screen.
+     */
+    void setTitle(const QString &title);
+
     ~HomePage() override;
 
 signals:

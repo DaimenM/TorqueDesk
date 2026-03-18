@@ -14,7 +14,7 @@
 #include "../http_utils.h"
 #include "../ServiceContext.h"
 #include "../AuthInfo.h"
-#include "DTOSerialization.h"
+#include "torquedesk/Json.h"
 #include "RecordsSerialization.h"
 
 namespace beast = boost::beast;

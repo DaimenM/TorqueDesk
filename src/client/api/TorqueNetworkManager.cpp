@@ -61,7 +61,7 @@ void TorqueNetworkManager::onReplyFinished(QNetworkReply *reply)
   int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 
   // Handle standard global errors that affect the whole app
-  if (statusCode == 401)
+  if (statusCode == 401 && !authToken.isEmpty())
   {
     // JWT is missing or expired. Tell the UI to boot the user back to the login screen.
     emit globalErrorOccurred(401, "Session expired. Please log in again.");

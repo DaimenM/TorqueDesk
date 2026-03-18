@@ -55,6 +55,7 @@ add_executable(TorqueClient
 
 target_link_libraries(TorqueClient
         PRIVATE
+        TorqueShared
         Qt5::Core
         Qt5::Widgets
         Qt5::Network

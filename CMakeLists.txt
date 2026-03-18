@@ -51,6 +51,7 @@ set(JWT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(jwt-cpp)
 
 # --- Adding our code ---
+add_subdirectory(shared)
 add_subdirectory(src/engine)
 add_subdirectory(src/client)
 add_subdirectory(tests)

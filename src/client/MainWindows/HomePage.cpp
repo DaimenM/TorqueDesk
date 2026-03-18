@@ -67,4 +67,9 @@ HomePage::HomePage(QWidget *parent)
             this, &HomePage::logoutRequested);
 }
 
+void HomePage::setTitle(const QString &title)
+{
+    titleLabel->setText(title);
+}
+
 HomePage::~HomePage() = default;

@@ -8,7 +8,7 @@
 #include "AuthService.h"
 #include <QNetworkReply> // Let's us receive responses from our web requests
 #include <nlohmann/json.hpp>
-#include "../../engine/DTOSerialization.h" // DTOs (Data Transfer Objects) define the shapes of our data
+#include "torquedesk/Json.h" // DTOs (Data Transfer Objects) define the shapes of our data
 
 // This creates a shortcut so we can just type 'json' instead of 'nlohmann::json' every time
 using json = nlohmann::json;
@@ -37,8 +37,7 @@ void AuthService::registerAccount(const std::string &fullName, const std::string
   j["email"] = email;
   j["phone"] = phone;
   j["password"] = password;
-  // If true, label them a mechanic, otherwise label them a customer
-  j["isMechanic"] = isMechanic ? "mechanic" : "customer";
+  j["role"] = isMechanic ? "mechanic" : "customer";
 
   // 2. Convert that JSON object into plain text, and then into "Bytes" (raw data)
   // because that is what the network manager needs to send it over the internet.
@@ -84,9 +83,10 @@ void AuthService::onRegisterFinished()
       // Convert the JSON automatically into our C++ 'AuthResult' structure.
       AuthResult result = j.get<AuthResult>();
 
-      // A 'token' is like a digital VIP wristband. The server gave us one because we registered successfully.
-      // We give it to the network manager so it can prove who we are on all future requests.
-      network->setAuthToken(QString::fromStdString(result.token));
+      if (!result.token.empty())
+      {
+        network->setAuthToken(QString::fromStdString(result.token));
+      }
 
       // Shout out to the UI (emit a signal): "Registration worked! Here is the user data!"
       // The UI screen will hear this and probably switch to the Home screen.
@@ -160,13 +160,11 @@ void AuthService::onLoginFinished()
       std::string responseData = reply->readAll().toStdString();
       json j = json::parse(responseData);
 
-      AuthResult result;
+      AuthResult result = j.get<AuthResult>();
 
-      // If the server gave us a "token" (our digital VIP wristband), save it so
-      // we stay logged in for future requests.
-      if (j.contains("token"))
+      if (!result.token.empty())
       {
-        network->setAuthToken(QString::fromStdString(j["token"].get<std::string>()));
+        network->setAuthToken(QString::fromStdString(result.token));
       }
 
       // Tell the UI that the login was successful!
