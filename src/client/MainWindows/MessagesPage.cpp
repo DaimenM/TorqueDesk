@@ -72,7 +72,7 @@ void MessagesPage::buildUI(){
     bodyLayout-> setSpacing(0);
 
     m_conversationList = new QListWidget(this);
-    m_conversationList->setFixedWidth(20);
+    m_conversationList->setFixedWidth(220);
     m_conversationList->setAlternatingRowColors(true);
 
     m_rightStack = new QStackedWidget(this);

@@ -24,6 +24,7 @@ public:
     ~SignUpPage();
 
     void setErrorMessage(const QString &message);
+    void clearForm();
 
 signals:
     void signUpSubmitted(const QString &fname,

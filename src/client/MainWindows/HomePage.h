@@ -1,5 +1,5 @@
 /**
- * @file HomePage.h
+* @file HomePage.h
  * @brief Post-login home screen with navigation buttons.
  */
 
@@ -9,55 +9,31 @@
 #include <QWidget>
 #include <QString>
 
-#include <memory>
-
-class QVBoxLayout;
-class QHBoxLayout;
 class QPushButton;
 class QLabel;
-class QSpacerItem;
 
-
-class HomePage : public QWidget{
+class HomePage : public QWidget {
     Q_OBJECT
 public:
-    /**
-     * @brief Construct the post-login home screen.
-     * @param parent Parent widget for Qt ownership.
-     */
-    HomePage(QWidget *parent = nullptr);
-
-    /**
-     * @brief Update the heading shown on the page.
-     * @param title New title text for the authenticated user's landing screen.
-     */
-    void setTitle(const QString &title);
-
+    explicit HomePage(QWidget *parent = nullptr);
     ~HomePage() override;
 
-signals:
-    void findAppointmentsRequested();
+    void setTitle(const QString &title);
+
+    signals:
+        void findAppointmentsRequested();
     void jobDoneRequested();
     void messagesRequested();
     void logoutRequested();
     void profileViewRequested();
 
 private:
-    QLabel      *titleLabel;
-    QPushButton *findAppointmentsButton, *profileButton;
-    QPushButton *jobDoneButton;
-    QPushButton *messagesButton;
-    QPushButton *logoutButton;
+    QLabel      *titleLabel             = nullptr;
+    QPushButton *findAppointmentsButton = nullptr;
+    QPushButton *jobDoneButton          = nullptr;
+    QPushButton *messagesButton         = nullptr;
+    QPushButton *logoutButton           = nullptr;
+    QPushButton *profileButton          = nullptr;
 };
 
-enum PageIndex{
-    homePage=0,
-    appointmentsPage =1,
-    jobsDonePage,
-    messagesPage,
-    profileViewPage,
-};
-
-
-
-#endif //HOMEPAGE_H
+#endif // HOMEPAGE_H

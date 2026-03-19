@@ -105,6 +105,7 @@ SignUpPage::SignUpPage(QWidget* parent): QWidget(parent){
 
 
     connect(backButton, &QPushButton::clicked, this, [this](){
+        clearForm();
         emit backRequested();
     });
 
@@ -120,4 +121,12 @@ void SignUpPage::setErrorMessage(const QString& message){
         m_errorLabel -> setText(message);
         m_errorLabel -> setVisible(true);
     }
+}
+
+void SignUpPage::clearForm(){
+    m_fnameEdit->clear();
+    m_lnameEdit->clear();
+    m_emailEdit->clear();
+    m_passwordEdit->clear();
+    m_confirmPasswordEdit-> clear();
 }

@@ -75,6 +75,7 @@ LoginPage::LoginPage(QWidget *parent)
     });
 
     connect(backButton, &QPushButton::clicked, this, [this]() {
+        clearForm();
         emit backRequested();
     });
 }
@@ -90,4 +91,9 @@ void LoginPage::showErrorMessages(const QString &message)
         error->setText(message);
         error->setVisible(true);
     }
+}
+
+void LoginPage::clearForm(){
+    email -> clear();
+    password -> clear();
 }

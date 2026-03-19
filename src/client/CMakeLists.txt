@@ -27,6 +27,8 @@ add_executable(TorqueClient
         MainWindows/MessagesPage.h
         MainWindows/EditProfilePage.cpp
         MainWindows/EditProfilePage.h
+        MainWindows/ProfilePage.cpp
+        MainWindows/ProfilePage.h
         Customer/AppointmnetDetailPage.cpp
         Customer/AppointmnetDetailPage.h
         Customer/BookAppointmentsPage.cpp

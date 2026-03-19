@@ -20,6 +20,7 @@ public:
     ~LoginPage() override;
 
     void showErrorMessages(const QString &message);
+    void clearForm();
 
 signals:
     void loginSubmitted(const QString &email, const QString &password);

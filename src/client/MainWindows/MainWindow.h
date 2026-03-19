@@ -12,7 +12,7 @@ class LoginPage;
 class PasswordResetPage;
 class HomePage;
 class MessagesPage;
-class EditProfilePage;
+class ProfilePage;
 class TorqueNetworkManager;
 class AuthService;
  
@@ -33,11 +33,13 @@ private:
     PasswordResetPage *passwordResetPage = nullptr;
     HomePage         *homePage           = nullptr;
     MessagesPage     *messagesPage       = nullptr;
-    EditProfilePage  *editProfilePage    = nullptr;
+    ProfilePage      *profilePage        = nullptr;
  
     // ── services ─────────────────────────────────────────────────────────────
     TorqueNetworkManager *networkManager = nullptr;
     AuthService          *authService    = nullptr;
+    UserId currentUserId_ = -1;
+    UserRole currentUserRole_ = UserRole::CUSTOMER;
  
     // ── page indices (must match the order of stack->addWidget calls) ────────
     enum PageIndex {
@@ -47,7 +49,7 @@ private:
         PasswordReset     = 3,
         HomeIndex         = 4,
         MessagesIndex     = 5,
-        EditProfileIndex  = 6,
+        ProfileIndex      = 6,
     };
  
     // ── navigation helpers ────────────────────────────────────────────────────

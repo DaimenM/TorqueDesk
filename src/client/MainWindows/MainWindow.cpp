@@ -6,12 +6,12 @@
 
 #include "../api/TorqueNetworkManager.h"
 #include "../services/AuthService.h"
-#include "EditProfilePage.h"
 #include "HomePage.h"
 #include "LandingPage.h"
 #include "LoginPage.h"
 #include "MessagesPage.h"
 #include "PasswordResetPage.h"
+#include "ProfilePage.h"
 #include "SignUpPage.h"
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
@@ -30,7 +30,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     passwordResetPage = new PasswordResetPage(this);
     homePage          = new HomePage(this);
     messagesPage      = new MessagesPage(networkManager, this);
-    editProfilePage   = new EditProfilePage(networkManager, this);
+    profilePage       = new ProfilePage(networkManager, this);
 
     stack->addWidget(landingPage);        // 0 – LandingIndex
     stack->addWidget(signUpPage);         // 1 – SignUpIndex
@@ -38,7 +38,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     stack->addWidget(passwordResetPage);  // 3 – PasswordReset
     stack->addWidget(homePage);           // 4 – HomeIndex
     stack->addWidget(messagesPage);       // 5 – MessagesIndex
-    stack->addWidget(editProfilePage);    // 6 – EditProfileIndex
+    stack->addWidget(profilePage);        // 6 – ProfileIndex
 
     stack->setCurrentIndex(LandingIndex);
 
@@ -86,10 +86,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(messagesPage, &MessagesPage::backRequested,
         this, [this]() { showAuthenticatedHome(); });  // see overload below
 
-    // ── Edit profile ─────────────────────────────────────────────────────────
-    connect(editProfilePage, &EditProfilePage::backRequested,
-            this, [this]() { stack->setCurrentIndex(HomeIndex); });
-    connect(editProfilePage, &EditProfilePage::saveSucceeded,
+    // ── Profile ──────────────────────────────────────────────────────────────
+    connect(profilePage, &ProfilePage::backRequested,
             this, [this]() { stack->setCurrentIndex(HomeIndex); });
 
     // ── Auth service responses ─────────────────────────────────────────────────
@@ -159,8 +157,9 @@ void MainWindow::showMessagesPage() {
 }
 void MainWindow::showEditProfilePage()
 {
-    editProfilePage->loadProfile();
-    stack->setCurrentIndex(EditProfileIndex);
+    profilePage->setCurrentUser(currentUserId_, currentUserRole_);
+    profilePage->loadProfile();
+    stack->setCurrentIndex(ProfileIndex);
 }
 
 // ── slots ─────────────────────────────────────────────────────────────────
@@ -208,18 +207,30 @@ void MainWindow::handleLoginSubmitted(const QString &email, const QString &passw
 void MainWindow::handleRegisterSuccess(const AuthResult &result)
 {
     signUpPage->setErrorMessage(QString());
+    if (result.session.has_value()) {
+        currentUserId_ = result.session->userId;
+        currentUserRole_ = result.session->role;
+        profilePage->setCurrentUser(currentUserId_, currentUserRole_);
+    }
     showAuthenticatedHome(result);
 }
 
 void MainWindow::handleLoginSuccess(const AuthResult &result)
 {
     loginPage->showErrorMessages(QString());
+    if (result.session.has_value()) {
+        currentUserId_ = result.session->userId;
+        currentUserRole_ = result.session->role;
+        profilePage->setCurrentUser(currentUserId_, currentUserRole_);
+    }
     showAuthenticatedHome(result);
 }
 
 void MainWindow::handleLogoutRequested()
 {
     networkManager->clearAuthToken();
+    currentUserId_ = -1;
+    currentUserRole_ = UserRole::CUSTOMER;
     showLandingPage();
 }
 

@@ -7,6 +7,7 @@
 
 #include <QWidget>
 #include <QString>
+#include "torquedesk/Types.h"
 
 class QLineEdit;
 class QTextEdit;
@@ -23,7 +24,9 @@ class EditProfilePage : public QWidget {
 public:
     explicit EditProfilePage(TorqueNetworkManager *network, QWidget *parent = nullptr);
     ~EditProfilePage() override;
+    void setCurrentUser(UserId userId, UserRole role);
     void loadProfile();
+    void clearForm();
 
 signals:
     void saveSucceeded();
@@ -57,6 +60,7 @@ private:
     QPushButton *m_saveButton  = nullptr;
     QPushButton *m_backButton  = nullptr;
 
+    UserId m_userId = -1;
     QString m_role;
 };
 
