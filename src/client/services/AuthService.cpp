@@ -69,51 +69,77 @@ void AuthService::onRegisterFinished()
   // Tell Qt to delete this reply object from memory later when it's safe to do so.
   reply->deleteLater();
 
-  // 2. Check if the web request was successful (No network failures like "No Internet Connection")
-  if (reply->error() == QNetworkReply::NoError)
+  // 2. Interpret by HTTP status code first.
+  // Note: QNetworkReply::error() can still be NoError for HTTP 4xx/5xx,
+  // so we must use the HTTP status code attribute instead of relying only on reply->error().
+  const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+
+  // Read the response once; we use it for both success/failure handling.
+  std::string responseData = reply->readAll().toStdString();
+
+  auto tryParseAuthResult = [&]() -> std::optional<AuthResult>
   {
     try
     {
-      // Read everything the server sent back to us
-      std::string responseData = reply->readAll().toStdString();
-
-      // Convert the server's text response back into a JSON object
       json j = json::parse(responseData);
-
-      // Convert the JSON automatically into our C++ 'AuthResult' structure.
-      AuthResult result = j.get<AuthResult>();
-
-      if (!result.token.empty())
-      {
-        network->setAuthToken(QString::fromStdString(result.token));
-      }
-
-      // Shout out to the UI (emit a signal): "Registration worked! Here is the user data!"
-      // The UI screen will hear this and probably switch to the Home screen.
-      emit registerSuccessful(result);
+      return j.get<AuthResult>();
     }
-    catch (const json::exception &e)
+    catch (...)
     {
-      // If we got here, the server responded, but what it sent wasn't valid JSON.
-      // Shout out to the UI: "Something broke trying to read the response!"
-      emit registerFailed("Data mismatch error: Could not read server response.");
+      return std::nullopt;
     }
-  }
-  else // 3. The request failed (maybe wrong inputs, server down, etc.)
+  };
+
+  // Successful response: parse JSON and emit success.
+  const bool is2xx = statusCode >= 200 && statusCode < 300;
+  const bool looksLikeTransportOk = reply->error() == QNetworkReply::NoError;
+
+  if ((is2xx || statusCode == 0) && looksLikeTransportOk)
   {
-    // Ask the reply what the specific HTTP Error Code was (e.g., 404, 500)
-    int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-
-    // 400 means "Bad Request" - usually meaning the user typed an email that already exists.
-    if (statusCode == 400)
+    if (auto resultOpt = tryParseAuthResult())
     {
-      emit registerFailed("Invalid data provided. Email may already be in use.");
+      const AuthResult &result = *resultOpt;
+      if (!result.token.empty())
+        network->setAuthToken(QString::fromStdString(result.token));
+      emit registerSuccessful(result);
+      return;
     }
-    else
-    {
-      emit registerFailed("Registration failed. Please try again.");
-    }
+    // If statusCode is 0 we might have received an error JSON, so we fall
+    // through to error extraction below.
   }
+
+  // Non-2xx response: map common codes to friendly messages and/or show the
+  // backend's JSON error payload.
+  std::string serverError;
+  try
+  {
+    // Server errors are in the form: {"error":"..."}
+    json j = json::parse(responseData);
+    serverError = j.value("error", std::string{});
+  }
+  catch (...)
+  {
+    // Ignore parse errors; we'll fallback to statusCode-based messaging.
+  }
+
+  if (!serverError.empty())
+  {
+    emit registerFailed(QString::fromStdString(serverError));
+    return;
+  }
+
+  if (statusCode == 0 && reply->error() != QNetworkReply::NoError)
+  {
+    emit registerFailed(QString("Registration failed: %1").arg(reply->errorString()));
+    return;
+  }
+
+  if (statusCode == 400)
+    emit registerFailed("Invalid data provided.");
+  else if (statusCode == 401)
+    emit registerFailed("Unauthorized. Please check your registration details.");
+  else
+    emit registerFailed("Registration failed. Please try again.");
 }
 
 // --------------------------------------------------------------------------
@@ -151,8 +177,12 @@ void AuthService::onLoginFinished()
   // Mark it for deletion so we don't leak memory
   reply->deleteLater();
 
-  // 2. Did the request succeed?
-  if (reply->error() == QNetworkReply::NoError)
+  // 2. Interpret by HTTP status code first.
+  // QNetworkReply::error() may remain NoError for HTTP 4xx/5xx, so use statusCode.
+  const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+
+  // Success: parse JSON, set token, navigate.
+  if (statusCode >= 200 && statusCode < 300 && reply->error() == QNetworkReply::NoError)
   {
     try
     {
@@ -169,15 +199,13 @@ void AuthService::onLoginFinished()
       qDebug() << "JSON parse error:" << e.what();
       emit loginFailed("Data mismatch error: Could not read server response.");
     }
+    return;
   }
-  else
-  {
-    int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    qDebug() << "Login HTTP error, status:" << statusCode << reply->errorString();
 
-    if (statusCode == 401)
-      emit loginFailed("Invalid email or password.");
-    else
-      emit loginFailed("Login failed. Please try again.");
-  }
+  // Failure: map status codes to friendly messages.
+  qDebug() << "Login failed, http status:" << statusCode << reply->errorString();
+  if (statusCode == 401)
+    emit loginFailed("Invalid email or password.");
+  else
+    emit loginFailed("Login failed. Please try again.");
 }

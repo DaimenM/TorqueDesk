@@ -51,25 +51,23 @@ QNetworkReply *TorqueNetworkManager::deleteResource(const QString &endpoint)
 // This runs automatically every time a network request finishes
 void TorqueNetworkManager::onReplyFinished(QNetworkReply *reply)
 {
-  // If everything is fine, just exit. The service layer will handle parsing the data.
-  if (reply->error() == QNetworkReply::NoError)
-  {
+  // Qt can report HTTP 4xx/5xx responses with `reply->error() == QNetworkReply::NoError`.
+  // So we always look at the HTTP status code when available.
+  const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+
+  // If we couldn't get a status code, it's likely a transport-level failure.
+  // In that case, the service layer will handle it if needed.
+  if (statusCode == 0)
     return;
-  }
 
-  // Extract the standard HTTP status code (e.g., 401, 404, 500)
-  int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-
-  // Handle standard global errors that affect the whole app
+  // Handle standard global errors that affect the whole app.
   if (statusCode == 401 && !authToken.isEmpty())
   {
-    // JWT is missing or expired. Tell the UI to boot the user back to the login screen.
     emit globalErrorOccurred(401, "Session expired. Please log in again.");
     clearAuthToken();
   }
   else if (statusCode >= 500)
   {
-    // The backend crashed or threw an exception
     emit globalErrorOccurred(statusCode, "Server error. Please try again later.");
   }
 
