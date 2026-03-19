@@ -5,9 +5,9 @@
 #include <QDebug>
 #include <QApplication>
 
-#include "../MainWindows/LandingPage.h"
-#include "../MainWindows/HomePage.h"
-#include "../MainWindows/MainWindow.h"
+#include "client/MainWindows/LandingPage.h"
+#include "client/MainWindows/HomePage.h"
+#include "client/MainWindows/MainWindow.h"
 
 int main(int argc, char *argv[])
 {
@@ -15,6 +15,7 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
 
     MainWindow window;
+    window.resize(600,700);
     window.show();
 
     int result = app.exec();

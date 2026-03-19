@@ -40,13 +40,22 @@ signals:
     void jobDoneRequested();
     void messagesRequested();
     void logoutRequested();
+    void profileViewRequested();
 
 private:
     QLabel      *titleLabel;
-    QPushButton *findAppointmentsButton;
+    QPushButton *findAppointmentsButton, *profileButton;
     QPushButton *jobDoneButton;
     QPushButton *messagesButton;
     QPushButton *logoutButton;
+};
+
+enum PageIndex{
+    homePage=0,
+    appointmentsPage =1,
+    jobsDonePage,
+    messagesPage,
+    profileViewPage,
 };
 
 

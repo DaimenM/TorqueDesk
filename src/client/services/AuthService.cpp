@@ -156,38 +156,28 @@ void AuthService::onLoginFinished()
   {
     try
     {
-      // Read the server's response
       std::string responseData = reply->readAll().toStdString();
+      qDebug() << "Login response:" << QString::fromStdString(responseData);
       json j = json::parse(responseData);
-
       AuthResult result = j.get<AuthResult>();
-
-      if (!result.token.empty())
-      {
-        network->setAuthToken(QString::fromStdString(result.token));
-      }
-
-      // Tell the UI that the login was successful!
+      qDebug() << "Token:" << QString::fromStdString(result.token);
+      network->setAuthToken(QString::fromStdString(result.token));
       emit loginSuccessful(result);
     }
     catch (const json::exception &e)
     {
-      // The server sent weird data we couldn't understand
+      qDebug() << "JSON parse error:" << e.what();
       emit loginFailed("Data mismatch error: Could not read server response.");
     }
   }
-  else // 3. The request failed. Usually means wrong password!
+  else
   {
     int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    qDebug() << "Login HTTP error, status:" << statusCode << reply->errorString();
 
-    // 401 means "Unauthorized". The server said our email/password combo is wrong.
     if (statusCode == 401)
-    {
       emit loginFailed("Invalid email or password.");
-    }
     else
-    {
       emit loginFailed("Login failed. Please try again.");
-    }
   }
 }

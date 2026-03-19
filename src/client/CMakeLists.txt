@@ -10,7 +10,7 @@ set(CMAKE_AUTORCC ON)   # ADD THIS - for .qrc resource files
 find_package(Qt5 COMPONENTS Core Widgets Network REQUIRED)
 
 add_executable(TorqueClient
-        Customer/main.cpp
+        ../main.cpp
         MainWindows/MainWindow.cpp
         MainWindows/MainWindow.h
         MainWindows/LandingPage.cpp
@@ -23,6 +23,10 @@ add_executable(TorqueClient
         MainWindows/PasswordResetPage.h
         MainWindows/HomePage.cpp
         MainWindows/HomePage.h
+        MainWindows/MessagesPage.cpp
+        MainWindows/MessagesPage.h
+        MainWindows/EditProfilePage.cpp
+        MainWindows/EditProfilePage.h
         Customer/AppointmnetDetailPage.cpp
         Customer/AppointmnetDetailPage.h
         Customer/BookAppointmentsPage.cpp

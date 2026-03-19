@@ -53,6 +53,10 @@ SignUpPage::SignUpPage(QWidget* parent): QWidget(parent){
     m_confirmPasswordEdit->setEchoMode(QLineEdit::Password);
     m_confirmPasswordEdit->setPlaceholderText("Please confirm your password");
 
+    m_privacyAgreement = new QCheckBox();
+    m_privacyAgreement->setTristate(false);
+    m_privacyAgreement->setCheckState(Qt::Unchecked);
+
     //Inputs form
     auto *formLayout = new QFormLayout();
     formLayout -> addRow(tr("First Name"), m_fnameEdit);
@@ -61,6 +65,8 @@ SignUpPage::SignUpPage(QWidget* parent): QWidget(parent){
     formLayout -> addRow(tr("Select type of the account "), m_userType);
     formLayout -> addRow(tr("Password"), m_passwordEdit);
     formLayout -> addRow(tr("Confirm Password"), m_confirmPasswordEdit);
+    formLayout -> addRow(tr("Accept user agreement"), m_privacyAgreement);
+
 
     //Buttons
     signUpButton = new QPushButton(tr("Sign up"), this);
@@ -80,17 +86,23 @@ SignUpPage::SignUpPage(QWidget* parent): QWidget(parent){
     mainLayout -> addLayout(buttonsLayout);
 
 
-    //Connections
+
+
     connect(signUpButton, &QPushButton::clicked, this, [this](){
-        emit signUpSubmitted(
-            m_fnameEdit -> text(),
-            m_lnameEdit -> text(),
-            m_emailEdit -> text(),
-            m_userType->currentData().toString(),
-            m_passwordEdit -> text(),
-            m_confirmPasswordEdit-> text()
-        );
+    if (!m_privacyAgreement->isChecked()){
+        setErrorMessage(tr("You must accept the user agreement to sign up."));
+        return;
+    }
+    emit signUpSubmitted(
+        m_fnameEdit->text(),
+        m_lnameEdit->text(),
+        m_emailEdit->text(),
+        m_userType->currentData().toString(),
+        m_passwordEdit->text(),
+        m_confirmPasswordEdit->text()
+    );
     });
+
 
     connect(backButton, &QPushButton::clicked, this, [this](){
         emit backRequested();

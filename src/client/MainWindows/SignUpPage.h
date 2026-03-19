@@ -8,7 +8,7 @@
 
 #pragma once
 #include <QWidget>
-
+#include <QCheckBox>
 #include <QPushButton>
 #include <QComboBox>
 class QLineEdit;
@@ -38,6 +38,7 @@ signals:
 private:
     QLabel *m_titleLabel ,*m_errorLabel;
     QLineEdit *m_fnameEdit, *m_lnameEdit, *m_emailEdit, *m_passwordEdit, *m_confirmPasswordEdit;
+    QCheckBox *m_privacyAgreement;
     QComboBox *m_userType;
     QPushButton *signUpButton, *backButton;
 };
