@@ -162,19 +162,19 @@ This section describes the physical SQLite schema (`DatabaseManager`), not respo
 
 *Registration/login, user profile routes, and `/users/{id}/...` nested routes.*
 
-| HTTP Method | Endpoint                       | Status | Tested |
-| ----------- | ------------------------------ | ------ | ------ |
-| **POST**    | `/auth/register`               | Not implemented (`501`) | null |
-| **POST**    | `/auth/login`                  | Not implemented (`501`) | null |
-| **GET**     | `/users/{id}`                  | Implemented | null |
-| **PATCH**   | `/users/{id}`                  | Implemented | null |
-| **DELETE**  | `/users/{id}`                  | Implemented | null |
-| **PATCH**   | `/users/{id}/password`         | Implemented | null |
-| **GET**     | `/users/{userId}/vehicles`     | Implemented | null |
-| **POST**    | `/users/{userId}/vehicles`     | Implemented | null |
-| **GET**     | `/users/{userId}/symptoms`     | Implemented | null |
-| **GET**     | `/users/{userId}/appointments` | Implemented | null |
-| **GET**     | `/users/{userId}/reviews`      | Implemented | null |
+| HTTP Method | Endpoint                       | Purpose | Status | Tested |
+| ----------- | ------------------------------ | ------- | ------ | ------ |
+| **POST**    | `/auth/register`               | Creates a new user account and returns an authenticated session token. | Implemented | null |
+| **POST**    | `/auth/login`                  | Authenticates a user and returns a JWT-backed session token. | Implemented | null |
+| **GET**     | `/users/{id}`                  | Returns profile details for the specified user. | Implemented | null |
+| **PATCH**   | `/users/{id}`                  | Updates editable profile fields for the specified user. | Implemented | null |
+| **DELETE**  | `/users/{id}`                  | Deletes the specified user account. | Implemented | null |
+| **PATCH**   | `/users/{id}/password`         | Changes the password for the specified user. | Implemented | null |
+| **GET**     | `/users/{userId}/vehicles`     | Lists vehicles owned by the specified user. | Implemented | null |
+| **POST**    | `/users/{userId}/vehicles`     | Adds a new vehicle under the specified user. | Implemented | null |
+| **GET**     | `/users/{userId}/symptoms`     | Lists symptom forms created by the specified user. | Implemented | null |
+| **GET**     | `/users/{userId}/appointments` | Lists appointments belonging to the specified user. | Implemented | null |
+| **GET**     | `/users/{userId}/reviews`      | Lists reviews authored by the specified user. | Implemented | null |
 
 
 ---
@@ -184,12 +184,12 @@ This section describes the physical SQLite schema (`DatabaseManager`), not respo
 *CRUD for vehicles and any `/vehicles/{id}/…` nested routes.*
 
 
-| HTTP Method | Endpoint                         | Status | Tested |
-| ----------- | -------------------------------- | ------ | ------ |
-| **GET**     | `/vehicles/{id}`                 | Implemented | null |
-| **PATCH**   | `/vehicles/{id}`                 | Implemented | null |
-| **DELETE**  | `/vehicles/{id}`                 | Implemented | null |
-| **POST**    | `/vehicles/{vehicleId}/symptoms` | Implemented | null |
+| HTTP Method | Endpoint                         | Purpose | Status | Tested |
+| ----------- | -------------------------------- | ------- | ------ | ------ |
+| **GET**     | `/vehicles/{id}`                 | Returns details for a specific vehicle record. | Implemented | null |
+| **PATCH**   | `/vehicles/{id}`                 | Updates editable data on a specific vehicle record. | Implemented | null |
+| **DELETE**  | `/vehicles/{id}`                 | Removes a specific vehicle record. | Implemented | null |
+| **POST**    | `/vehicles/{vehicleId}/symptoms` | Creates a new symptom form linked to the specified vehicle. | Implemented | null |
 
 
 ---
@@ -199,11 +199,11 @@ This section describes the physical SQLite schema (`DatabaseManager`), not respo
 *Direct symptom-form access (`/symptoms/…` routes only).*
 
 
-| HTTP Method | Endpoint         | Status | Tested |
-| ----------- | ---------------- | ------ | ------ |
-| **GET**     | `/symptoms/{id}` | Implemented | null |
-| **PATCH**   | `/symptoms/{id}` | Implemented | null |
-| **DELETE**  | `/symptoms/{id}` | Implemented | null |
+| HTTP Method | Endpoint         | Purpose | Status | Tested |
+| ----------- | ---------------- | ------- | ------ | ------ |
+| **GET**     | `/symptoms/{id}` | Returns one symptom form by ID. | Implemented | null |
+| **PATCH**   | `/symptoms/{id}` | Updates fields on an existing symptom form. | Implemented | null |
+| **DELETE**  | `/symptoms/{id}` | Deletes a symptom form by ID. | Implemented | null |
 
 
 ---
@@ -213,14 +213,14 @@ This section describes the physical SQLite schema (`DatabaseManager`), not respo
 *Search, profile management, and any `/mechanics/{id}/…` nested routes.*
 
 
-| HTTP Method | Endpoint                       | Status | Tested |
-| ----------- | ------------------------------ | ------ | ------ |
-| **GET**     | `/mechanics`                   | Implemented | null |
-| **GET**     | `/mechanics/{id}`              | Implemented | null |
-| **PATCH**   | `/mechanics/{id}`              | Implemented | null |
-| **GET**     | `/mechanics/{id}/jobs`         | Implemented | null |
-| **GET**     | `/mechanics/{id}/appointments` | Implemented | null |
-| **GET**     | `/mechanics/{id}/reviews`      | Implemented | null |
+| HTTP Method | Endpoint                       | Purpose | Status | Tested |
+| ----------- | ------------------------------ | ------- | ------ | ------ |
+| **GET**     | `/mechanics`                   | Searches mechanics using optional query filters like specialty and distance. | Implemented | null |
+| **GET**     | `/mechanics/{id}`              | Returns profile details for a specific mechanic. | Implemented | null |
+| **PATCH**   | `/mechanics/{id}`              | Updates profile fields for a specific mechanic. | Implemented | null |
+| **GET**     | `/mechanics/{id}/jobs`         | Lists open jobs assigned to the specified mechanic. | Implemented | null |
+| **GET**     | `/mechanics/{id}/appointments` | Lists incoming appointment requests for the specified mechanic. | Implemented | null |
+| **GET**     | `/mechanics/{id}/reviews`      | Lists reviews associated with the specified mechanic. | Implemented | null |
 
 
 ---
@@ -230,12 +230,12 @@ This section describes the physical SQLite schema (`DatabaseManager`), not respo
 *Scheduling logic (`/appointments/…` routes only).*
 
 
-| HTTP Method | Endpoint                    | Status | Tested |
-| ----------- | --------------------------- | ------ | ------ |
-| **POST**    | `/appointments`             | Implemented | null |
-| **GET**     | `/appointments/{id}`        | Implemented | null |
-| **PATCH**   | `/appointments/{id}/status` | Implemented | null |
-| **POST**    | `/appointments/{id}/job`    | Implemented | null |
+| HTTP Method | Endpoint                    | Purpose | Status | Tested |
+| ----------- | --------------------------- | ------- | ------ | ------ |
+| **POST**    | `/appointments`             | Creates a new appointment request between customer and mechanic. | Implemented | null |
+| **GET**     | `/appointments/{id}`        | Returns details for a specific appointment. | Implemented | null |
+| **PATCH**   | `/appointments/{id}/status` | Updates the status of an existing appointment. | Implemented | null |
+| **POST**    | `/appointments/{id}/job`    | Starts a repair job from the specified appointment. | Implemented | null |
 
 
 ---
@@ -245,13 +245,13 @@ This section describes the physical SQLite schema (`DatabaseManager`), not respo
 *Active work tracking (`/jobs/…` routes only).*
 
 
-| HTTP Method | Endpoint              | Status | Tested |
-| ----------- | --------------------- | ------ | ------ |
-| **GET**     | `/jobs/{id}`          | Implemented | null |
-| **PUT**     | `/jobs/{id}/stage`    | Implemented | null |
-| **POST**    | `/jobs/{id}/complete` | Implemented | null |
-| **GET**     | `/jobs/{id}/notes`    | Implemented | null |
-| **POST**    | `/jobs/{id}/notes`    | Implemented | null |
+| HTTP Method | Endpoint              | Purpose | Status | Tested |
+| ----------- | --------------------- | ------- | ------ | ------ |
+| **GET**     | `/jobs/{id}`          | Returns detailed progress data for a specific job. | Implemented | null |
+| **PUT**     | `/jobs/{id}/stage`    | Updates the job stage, completion percentage, and optional note. | Implemented | null |
+| **POST**    | `/jobs/{id}/complete` | Marks the job as completed with a required completion note. | Implemented | null |
+| **GET**     | `/jobs/{id}/notes`    | Returns all timeline notes attached to the job. | Implemented | null |
+| **POST**    | `/jobs/{id}/notes`    | Adds a new mechanic note to the job timeline. | Implemented | null |
 
 
 ---
@@ -261,9 +261,9 @@ This section describes the physical SQLite schema (`DatabaseManager`), not respo
 *Direct review access (`/reviews/…` routes only).*
 
 
-| HTTP Method | Endpoint        | Status | Tested |
-| ----------- | --------------- | ------ | ------ |
-| **POST**    | `/reviews`      | Implemented | null |
-| **DELETE**  | `/reviews/{id}` | Implemented | null |
+| HTTP Method | Endpoint        | Purpose | Status | Tested |
+| ----------- | --------------- | ------- | ------ | ------ |
+| **POST**    | `/reviews`      | Submits a customer review for a completed job. | Implemented | null |
+| **DELETE**  | `/reviews/{id}` | Deletes a review by ID when it belongs to the requester. | Implemented | null |
 
 

@@ -12,6 +12,7 @@
 #include <vector>
 #include <charconv>
 #include <unordered_map>
+#include <iostream>
 
 namespace beast = boost::beast;
 namespace http = beast::http;
@@ -69,6 +70,7 @@ namespace http_utils
     res.keep_alive(keep_alive);
     res.body() = body.dump();
     res.prepare_payload();
+    std::cout << "[HTTP] Response: " << res.result_int() << " " << res.body() << std::endl;
     return res;
   }
 
