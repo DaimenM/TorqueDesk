@@ -8,6 +8,7 @@
 #include "HomePage.h"
 #include "LandingPage.h"
 #include "LoginPage.h"
+#include "../Mechanic/MechanicDashboardPage.h"
 #include "MessagesPage.h"
 #include "PasswordResetPage.h"
 #include "ProfilePage.h"
@@ -21,21 +22,23 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     stack = new QStackedWidget(this);
     setCentralWidget(stack);
 
-    landingPage       = new LandingPage(this);
-    signUpPage        = new SignUpPage(this);
-    loginPage         = new LoginPage(this);
-    passwordResetPage = new PasswordResetPage(this);
-    homePage          = new HomePage(this);
-    messagesPage      = new MessagesPage(networkManager, this);
-    profilePage       = new ProfilePage(networkManager, this);
+    landingPage           = new LandingPage(this);
+    signUpPage            = new SignUpPage(this);
+    loginPage             = new LoginPage(this);
+    passwordResetPage     = new PasswordResetPage(this);
+    homePage              = new HomePage(this);
+    messagesPage          = new MessagesPage(networkManager, this);
+    profilePage           = new ProfilePage(networkManager, this);
+    mechanicDashboardPage = new MechanicDashboardPage(networkManager, this);
 
-    stack->addWidget(landingPage);        // 0 – LandingIndex
-    stack->addWidget(signUpPage);         // 1 – SignUpIndex
-    stack->addWidget(loginPage);          // 2 – LoginIndex
-    stack->addWidget(passwordResetPage);  // 3 – PasswordReset
-    stack->addWidget(homePage);           // 4 – HomeIndex
-    stack->addWidget(messagesPage);       // 5 – MessagesIndex
-    stack->addWidget(profilePage);        // 6 – ProfileIndex
+    stack->addWidget(landingPage);            // 0 – LandingIndex
+    stack->addWidget(signUpPage);             // 1 – SignUpIndex
+    stack->addWidget(loginPage);              // 2 – LoginIndex
+    stack->addWidget(passwordResetPage);      // 3 – PasswordReset
+    stack->addWidget(homePage);               // 4 – HomeIndex
+    stack->addWidget(messagesPage);           // 5 – MessagesIndex
+    stack->addWidget(profilePage);            // 6 – ProfileIndex
+    stack->addWidget(mechanicDashboardPage);  // 7 – MechanicDashboardIndex
 
     stack->setCurrentIndex(LandingIndex);
 
@@ -44,8 +47,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(landingPage, &LandingPage::signUpRequested, this, &MainWindow::showSignUpPage);
 
     // ── Sign-up ───────────────────────────────────────────────────────────
-    connect(signUpPage, &SignUpPage::backRequested,    this, &MainWindow::showLandingPage);
-    connect(signUpPage, &SignUpPage::signUpSubmitted,  this, &MainWindow::handleSignUpSubmitted);
+    connect(signUpPage, &SignUpPage::backRequested,   this, &MainWindow::showLandingPage);
+    connect(signUpPage, &SignUpPage::signUpSubmitted, this, &MainWindow::handleSignUpSubmitted);
 
     // ── Login ─────────────────────────────────────────────────────────────
     connect(loginPage, &LoginPage::loginSubmitted,         this, &MainWindow::handleLoginSubmitted);
@@ -58,18 +61,29 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(passwordResetPage, &PasswordResetPage::backRequested,
             this, &MainWindow::showLoginPage);
 
-    // ── Home ──────────────────────────────────────────────────────────────
-    connect(homePage, &HomePage::logoutRequested,    this, &MainWindow::handleLogoutRequested);
-    connect(homePage, &HomePage::messagesRequested,  this, &MainWindow::showMessagesPage);
-    connect(homePage, &HomePage::profileViewRequested, this, &MainWindow::showEditProfilePage);
+    // ── Home (customer only) ──────────────────────────────────────────────
+    connect(homePage, &HomePage::logoutRequested,
+            this, &MainWindow::handleLogoutRequested);
+    connect(homePage, &HomePage::messagesRequested,
+            this, &MainWindow::showMessagesPage);
+    connect(homePage, &HomePage::profileViewRequested,
+            this, &MainWindow::showEditProfilePage);
 
-    // ── Messages ──────────────────────────────────────────────────────────
+    // ── Messages — back goes to the right home per role ───────────────────
     connect(messagesPage, &MessagesPage::backRequested,
-            this, [this]() { showAuthenticatedHome(); });
+            this, &MainWindow::showPostLoginPage);
 
-    // ── Profile ───────────────────────────────────────────────────────────
+    // ── Profile — back goes to the right home per role ────────────────────
     connect(profilePage, &ProfilePage::backRequested,
-            this, [this]() { stack->setCurrentIndex(HomeIndex); });
+            this, &MainWindow::showPostLoginPage);
+
+    // ── Mechanic dashboard ────────────────────────────────────────────────
+    connect(mechanicDashboardPage, &MechanicDashboardPage::backRequested,
+            this, &MainWindow::handleLogoutRequested);
+    connect(mechanicDashboardPage, &MechanicDashboardPage::profileRequested,
+            this, &MainWindow::showEditProfilePage);
+    connect(mechanicDashboardPage, &MechanicDashboardPage::messagesRequested,
+            this, &MainWindow::showMessagesPage);
 
     // ── Auth service ──────────────────────────────────────────────────────
     connect(authService, &AuthService::registerSuccessful, this, &MainWindow::handleRegisterSuccess);
@@ -108,21 +122,13 @@ void MainWindow::showPasswordResetPage()
     stack->setCurrentIndex(PasswordReset);
 }
 
-void MainWindow::showAuthenticatedHome(const AuthResult &result)
+void MainWindow::showPostLoginPage()
 {
-    QString homeTitle = tr("Home");
-    if (result.session.has_value()) {
-        homeTitle = (result.session->role == UserRole::MECHANIC)
-                        ? tr("Mechanic Home")
-                        : tr("Customer Home");
+    if (currentUserRole_ == UserRole::MECHANIC) {
+        showMechanicDashboard();
+    } else {
+        stack->setCurrentIndex(HomeIndex);
     }
-    homePage->setTitle(homeTitle);
-    stack->setCurrentIndex(HomeIndex);
-}
-
-void MainWindow::showAuthenticatedHome()
-{
-    stack->setCurrentIndex(HomeIndex);
 }
 
 void MainWindow::showMessagesPage()
@@ -136,6 +142,13 @@ void MainWindow::showEditProfilePage()
     profilePage->setCurrentUser(currentUserId_, currentUserRole_);
     profilePage->loadProfile();
     stack->setCurrentIndex(ProfileIndex);
+}
+
+void MainWindow::showMechanicDashboard()
+{
+    mechanicDashboardPage->setMechanicId(currentUserId_);
+    mechanicDashboardPage->loadDashboard();
+    stack->setCurrentIndex(MechanicDashboardIndex);
 }
 
 // ── slots ─────────────────────────────────────────────────────────────────
@@ -166,7 +179,6 @@ void MainWindow::handleSignUpSubmitted(const SignUpData &data)
                                  data.shopName.trimmed().toStdString(),
                                  data.hourlyRate.trimmed().toStdString(),
                                  data.specialties.trimmed().toStdString(),
-                                 // Vehicle fields (empty strings for mechanics)
                                  data.vin.trimmed().toStdString(),
                                  data.make.trimmed().toStdString(),
                                  data.model.trimmed().toStdString(),
@@ -192,7 +204,7 @@ void MainWindow::handleRegisterSuccess(const AuthResult &result)
         currentUserRole_ = result.session->role;
         profilePage->setCurrentUser(currentUserId_, currentUserRole_);
     }
-    showAuthenticatedHome(result);
+    showPostLoginPage();
 }
 
 void MainWindow::handleLoginSuccess(const AuthResult &result)
@@ -203,7 +215,7 @@ void MainWindow::handleLoginSuccess(const AuthResult &result)
         currentUserRole_ = result.session->role;
         profilePage->setCurrentUser(currentUserId_, currentUserRole_);
     }
-    showAuthenticatedHome(result);
+    showPostLoginPage();
 }
 
 void MainWindow::handleLogoutRequested()
@@ -233,6 +245,5 @@ void MainWindow::resetPasswordSubmitted(const QString oldPassword,
 {
     qDebug() << "Password reset requested. Old:" << oldPassword
              << "New:" << newPassword;
-    // TODO: call authService->resetPassword(...) when endpoint is available
     showLoginPage();
 }

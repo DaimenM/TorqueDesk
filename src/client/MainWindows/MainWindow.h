@@ -2,7 +2,7 @@
 
 #include <QMainWindow>
 #include "torquedesk/DTO.h"
-#include "SignUpPage.h"  // for SignUpData
+#include "SignUpPage.h"
 
 class QStackedWidget;
 class LandingPage;
@@ -11,6 +11,7 @@ class PasswordResetPage;
 class HomePage;
 class MessagesPage;
 class ProfilePage;
+class MechanicDashboardPage;
 class TorqueNetworkManager;
 class AuthService;
 
@@ -23,14 +24,15 @@ public:
     ~MainWindow() override;
 
 private:
-    QStackedWidget    *stack              = nullptr;
-    LandingPage       *landingPage        = nullptr;
-    SignUpPage        *signUpPage         = nullptr;
-    LoginPage         *loginPage          = nullptr;
-    PasswordResetPage *passwordResetPage  = nullptr;
-    HomePage          *homePage           = nullptr;
-    MessagesPage      *messagesPage       = nullptr;
-    ProfilePage       *profilePage        = nullptr;
+    QStackedWidget        *stack                 = nullptr;
+    LandingPage           *landingPage            = nullptr;
+    SignUpPage            *signUpPage             = nullptr;
+    LoginPage             *loginPage              = nullptr;
+    PasswordResetPage     *passwordResetPage      = nullptr;
+    HomePage              *homePage               = nullptr;
+    MessagesPage          *messagesPage           = nullptr;
+    ProfilePage           *profilePage            = nullptr;
+    MechanicDashboardPage *mechanicDashboardPage  = nullptr;
 
     TorqueNetworkManager *networkManager  = nullptr;
     AuthService          *authService     = nullptr;
@@ -38,23 +40,24 @@ private:
     UserRole  currentUserRole_ = UserRole::CUSTOMER;
 
     enum PageIndex {
-        LandingIndex  = 0,
-        SignUpIndex   = 1,
-        LoginIndex    = 2,
-        PasswordReset = 3,
-        HomeIndex     = 4,
-        MessagesIndex = 5,
-        ProfileIndex  = 6,
+        LandingIndex          = 0,
+        SignUpIndex            = 1,
+        LoginIndex             = 2,
+        PasswordReset          = 3,
+        HomeIndex              = 4,
+        MessagesIndex          = 5,
+        ProfileIndex           = 6,
+        MechanicDashboardIndex = 7,
     };
 
     void showLandingPage();
     void showSignUpPage();
     void showLoginPage();
     void showPasswordResetPage();
-    void showAuthenticatedHome(const AuthResult &result);
-    void showAuthenticatedHome();
+    void showPostLoginPage();   ///< routes to HomePage or MechanicDashboardPage by role
     void showMessagesPage();
     void showEditProfilePage();
+    void showMechanicDashboard();
 
 private slots:
     void handleSignUpSubmitted(const SignUpData &data);
