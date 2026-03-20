@@ -10,12 +10,12 @@
 class TorqueNetworkManager : public QObject
 {
 
-Q_OBJECT // requried for signals/slots
+  Q_OBJECT // requried for signals/slots
 
-    public :
-    // We pass a parent pointer here (standard Qt memory management),
-    // but we will also pass this manager's pointer to our service classes (Dependency Injection)
-    explicit TorqueNetworkManager(QObject *parent = nullptr);
+      public :
+      // We pass a parent pointer here (standard Qt memory management),
+      // but we will also pass this manager's pointer to our service classes (Dependency Injection)
+      explicit TorqueNetworkManager(QObject *parent = nullptr);
 
   // Methods to manage the JWT token for authenticated requests
   void setAuthToken(const QString &token);
@@ -25,12 +25,13 @@ Q_OBJECT // requried for signals/slots
   // service layer can read the specific JSON response when it's ready.
   QNetworkReply *get(const QString &endpoint);
   QNetworkReply *post(const QString &endpoint, const QByteArray &body);
+  QNetworkReply *put(const QString &endpoint, const QByteArray &body);
   QNetworkReply *patch(const QString &endpoint, const QByteArray &body);
   QNetworkReply *deleteResource(const QString &endpoint); // 'delete' is a keyword
 
-signals:
-  // broadcasts major issues to the UI layer, like auth failures or server errors
-  void globalErrorOccurred(int statusCode, const QString &message);
+  signals:
+    // broadcasts major issues to the UI layer, like auth failures or server errors
+    void globalErrorOccurred(int statusCode, const QString &message);
 
 private slots:
   // Internal slot to handle all network replies and emit global errors if needed

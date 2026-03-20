@@ -1,5 +1,4 @@
-#ifndef TORQUEDESK_PROFILEPAGE_H
-#define TORQUEDESK_PROFILEPAGE_H
+#pragma once
 
 #include <QWidget>
 #include "torquedesk/Types.h"
@@ -27,36 +26,42 @@ public:
 
 private slots:
     void onProfileLoaded();
+    void onMechanicLoaded();
+    void onVehicleLoaded();
 
 private:
     void showOverview();
     void showEditProfile();
     void fetchOverviewData();
-    void populateFields(const QString &fullName, const QString &email,
-                        const QString &phone,    const QString &bio,
-                        const QString &trade,    const QString &hourlyRate);
 
-    TorqueNetworkManager *m_network    = nullptr;
-    UserId                m_userId     = -1;
-    UserRole              m_userRole   = UserRole::CUSTOMER;
+    TorqueNetworkManager *m_network  = nullptr;
+    UserId                m_userId   = -1;
+    UserRole              m_userRole = UserRole::CUSTOMER;
 
-    // ── stack ────────────────────────────────────────────────────────────────
     QStackedWidget  *m_stack           = nullptr;
     QWidget         *m_overviewPage    = nullptr;
     EditProfilePage *m_editProfilePage = nullptr;
 
-    // ── overview widgets ─────────────────────────────────────────────────────
-    QLabel *m_errorLabel      = nullptr;
-    QLabel *m_fullNameValue   = nullptr;
-    QLabel *m_emailValue      = nullptr;
-    QLabel *m_phoneValue      = nullptr;
-    QLabel *m_bioValue        = nullptr;
-    QWidget *m_mechanicSection = nullptr;
-    QLabel  *m_tradeValue      = nullptr;
-    QLabel  *m_hourlyRateValue = nullptr;
+    // Common
+    QLabel *m_errorLabel    = nullptr;
+    QLabel *m_fullNameValue = nullptr;
+    QLabel *m_emailValue    = nullptr;
+    QLabel *m_phoneValue    = nullptr;
+
+    // Mechanic-only
+    QWidget *m_mechanicSection   = nullptr;
+    QLabel  *m_shopNameValue     = nullptr;
+    QLabel  *m_hourlyRateValue   = nullptr;
+    QLabel  *m_specialtiesValue  = nullptr;
+
+    // Customer vehicle
+    QWidget *m_vehicleSection = nullptr;
+    QLabel  *m_vinValue       = nullptr;
+    QLabel  *m_makeValue      = nullptr;
+    QLabel  *m_modelValue     = nullptr;
+    QLabel  *m_yearValue      = nullptr;
+    QLabel  *m_mileageValue   = nullptr;
 
     QPushButton *m_editButton = nullptr;
     QPushButton *m_backButton = nullptr;
 };
-
-#endif // TORQUEDESK_PROFILEPAGE_H

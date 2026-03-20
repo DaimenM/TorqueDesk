@@ -1,4 +1,3 @@
-
 #include "MainWindow.h"
 
 #include <QStackedWidget>
@@ -19,11 +18,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     networkManager = new TorqueNetworkManager(this);
     authService    = new AuthService(networkManager, this);
 
-    // Central stack
     stack = new QStackedWidget(this);
     setCentralWidget(stack);
 
-    // Construct pages  (order must match PageIndex enum)
     landingPage       = new LandingPage(this);
     signUpPage        = new SignUpPage(this);
     loginPage         = new LoginPage(this);
@@ -42,63 +39,43 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     stack->setCurrentIndex(LandingIndex);
 
-    // ── Landing ──────────────────────────────────────────────────────────────
-    connect(landingPage, &LandingPage::loginRequested,
-            this, &MainWindow::showLoginPage);
-    connect(landingPage, &LandingPage::signUpRequested,
-            this, &MainWindow::showSignUpPage);
+    // ── Landing ───────────────────────────────────────────────────────────
+    connect(landingPage, &LandingPage::loginRequested,  this, &MainWindow::showLoginPage);
+    connect(landingPage, &LandingPage::signUpRequested, this, &MainWindow::showSignUpPage);
 
-    // ── Sign-up ──────────────────────────────────────────────────────────────
-    connect(signUpPage, &SignUpPage::backRequested,
-            this, &MainWindow::showLandingPage);
-    connect(signUpPage, &SignUpPage::signUpSubmitted,
-            this, &MainWindow::handleSignUpSubmitted);
+    // ── Sign-up ───────────────────────────────────────────────────────────
+    connect(signUpPage, &SignUpPage::backRequested,    this, &MainWindow::showLandingPage);
+    connect(signUpPage, &SignUpPage::signUpSubmitted,  this, &MainWindow::handleSignUpSubmitted);
 
-    // ── Login ────────────────────────────────────────────────────────────────
-    connect(loginPage, &LoginPage::loginSubmitted,
-            this, &MainWindow::handleLoginSubmitted);
-    connect(loginPage, &LoginPage::passwordResetRequested,
-            this, &MainWindow::showPasswordResetPage);
-    connect(loginPage, &LoginPage::backRequested,
-            this, &MainWindow::showLandingPage);
+    // ── Login ─────────────────────────────────────────────────────────────
+    connect(loginPage, &LoginPage::loginSubmitted,         this, &MainWindow::handleLoginSubmitted);
+    connect(loginPage, &LoginPage::passwordResetRequested, this, &MainWindow::showPasswordResetPage);
+    connect(loginPage, &LoginPage::backRequested,          this, &MainWindow::showLandingPage);
 
-    // ── Password reset ────────────────────────────────────────────────────────
+    // ── Password reset ────────────────────────────────────────────────────
     connect(passwordResetPage, &PasswordResetPage::passwordResetSubmitted,
             this, &MainWindow::resetPasswordSubmitted);
     connect(passwordResetPage, &PasswordResetPage::backRequested,
             this, &MainWindow::showLoginPage);
 
-    // ── Home ─────────────────────────────────────────────────────────────────
-    connect(homePage, &HomePage::logoutRequested,
-            this, &MainWindow::handleLogoutRequested);
-    connect(homePage, &HomePage::messagesRequested,
-            this, &MainWindow::showMessagesPage);
-    connect(homePage, &HomePage::messagesRequested,
-        this, [this]() {
-            qDebug() << "messagesRequested signal received";
-            showMessagesPage();
-        });
-    connect(homePage, &HomePage::profileViewRequested,
-            this, &MainWindow::showEditProfilePage);
-    // findAppointmentsRequested and jobDoneRequested: wire when those pages exist
+    // ── Home ──────────────────────────────────────────────────────────────
+    connect(homePage, &HomePage::logoutRequested,    this, &MainWindow::handleLogoutRequested);
+    connect(homePage, &HomePage::messagesRequested,  this, &MainWindow::showMessagesPage);
+    connect(homePage, &HomePage::profileViewRequested, this, &MainWindow::showEditProfilePage);
 
-    // ── Messages ──────────────────────────────────────────────────────────────
+    // ── Messages ──────────────────────────────────────────────────────────
     connect(messagesPage, &MessagesPage::backRequested,
-        this, [this]() { showAuthenticatedHome(); });  // see overload below
+            this, [this]() { showAuthenticatedHome(); });
 
-    // ── Profile ──────────────────────────────────────────────────────────────
+    // ── Profile ───────────────────────────────────────────────────────────
     connect(profilePage, &ProfilePage::backRequested,
             this, [this]() { stack->setCurrentIndex(HomeIndex); });
 
-    // ── Auth service responses ─────────────────────────────────────────────────
-    connect(authService, &AuthService::registerSuccessful,
-            this, &MainWindow::handleRegisterSuccess);
-    connect(authService, &AuthService::registerFailed,
-            signUpPage, &SignUpPage::setErrorMessage);
-    connect(authService, &AuthService::loginSuccessful,
-            this, &MainWindow::handleLoginSuccess);
-    connect(authService, &AuthService::loginFailed,
-            loginPage, &LoginPage::showErrorMessages);
+    // ── Auth service ──────────────────────────────────────────────────────
+    connect(authService, &AuthService::registerSuccessful, this, &MainWindow::handleRegisterSuccess);
+    connect(authService, &AuthService::registerFailed,     signUpPage, &SignUpPage::setErrorMessage);
+    connect(authService, &AuthService::loginSuccessful,    this, &MainWindow::handleLoginSuccess);
+    connect(authService, &AuthService::loginFailed,        loginPage, &LoginPage::showErrorMessages);
     connect(networkManager, &TorqueNetworkManager::globalErrorOccurred,
             this, &MainWindow::handleGlobalError);
 }
@@ -143,18 +120,17 @@ void MainWindow::showAuthenticatedHome(const AuthResult &result)
     stack->setCurrentIndex(HomeIndex);
 }
 
-// Overload called when returning to home without a fresh AuthResult
-// (e.g. back button from messages/profile).
 void MainWindow::showAuthenticatedHome()
 {
     stack->setCurrentIndex(HomeIndex);
 }
 
-void MainWindow::showMessagesPage() {
-    qDebug() << "switching to messages, index:" << MessagesIndex;
+void MainWindow::showMessagesPage()
+{
     messagesPage->loadConversations();
     stack->setCurrentIndex(MessagesIndex);
 }
+
 void MainWindow::showEditProfilePage()
 {
     profilePage->setCurrentUser(currentUserId_, currentUserRole_);
@@ -164,43 +140,47 @@ void MainWindow::showEditProfilePage()
 
 // ── slots ─────────────────────────────────────────────────────────────────
 
-void MainWindow::handleSignUpSubmitted(const QString &fname,
-                                       const QString &lname,
-                                       const QString &email,
-                                       const QString &userType,
-                                       const QString &password,
-                                       const QString &confirmPassword)
+void MainWindow::handleSignUpSubmitted(const SignUpData &data)
 {
     signUpPage->setErrorMessage(QString());
 
-    if (password != confirmPassword) {
+    if (data.password != data.confirmPassword) {
         signUpPage->setErrorMessage(tr("Passwords do not match."));
         return;
     }
 
     const QString fullName =
-        QString("%1 %2").arg(fname.trimmed(), lname.trimmed()).trimmed();
-    if (fullName.isEmpty() || email.trimmed().isEmpty() || password.isEmpty()) {
+        QString("%1 %2").arg(data.fname.trimmed(), data.lname.trimmed()).trimmed();
+    if (fullName.isEmpty() || data.email.trimmed().isEmpty() || data.password.isEmpty()) {
         signUpPage->setErrorMessage(tr("Name, email, and password are required."));
         return;
     }
 
+    const bool isMechanic = (data.userType == "mechanic");
+
     authService->registerAccount(fullName.toStdString(),
-                                 email.trimmed().toStdString(),
-                                 std::string{},
-                                 password.toStdString(),
-                                 userType == "mechanic");
+                                 data.email.trimmed().toStdString(),
+                                 data.phone.trimmed().toStdString(),
+                                 data.password.toStdString(),
+                                 isMechanic,
+                                 data.shopName.trimmed().toStdString(),
+                                 data.hourlyRate.trimmed().toStdString(),
+                                 data.specialties.trimmed().toStdString(),
+                                 // Vehicle fields (empty strings for mechanics)
+                                 data.vin.trimmed().toStdString(),
+                                 data.make.trimmed().toStdString(),
+                                 data.model.trimmed().toStdString(),
+                                 data.year,
+                                 data.mileage);
 }
 
 void MainWindow::handleLoginSubmitted(const QString &email, const QString &password)
 {
     loginPage->showErrorMessages(QString());
-
     if (email.trimmed().isEmpty() || password.isEmpty()) {
         loginPage->showErrorMessages(tr("Email and password are required."));
         return;
     }
-
     authService->login(email.trimmed().toStdString(), password.toStdString());
 }
 
@@ -208,7 +188,7 @@ void MainWindow::handleRegisterSuccess(const AuthResult &result)
 {
     signUpPage->setErrorMessage(QString());
     if (result.session.has_value()) {
-        currentUserId_ = result.session->userId;
+        currentUserId_   = result.session->userId;
         currentUserRole_ = result.session->role;
         profilePage->setCurrentUser(currentUserId_, currentUserRole_);
     }
@@ -219,7 +199,7 @@ void MainWindow::handleLoginSuccess(const AuthResult &result)
 {
     loginPage->showErrorMessages(QString());
     if (result.session.has_value()) {
-        currentUserId_ = result.session->userId;
+        currentUserId_   = result.session->userId;
         currentUserRole_ = result.session->role;
         profilePage->setCurrentUser(currentUserId_, currentUserRole_);
     }
@@ -229,7 +209,7 @@ void MainWindow::handleLoginSuccess(const AuthResult &result)
 void MainWindow::handleLogoutRequested()
 {
     networkManager->clearAuthToken();
-    currentUserId_ = -1;
+    currentUserId_   = -1;
     currentUserRole_ = UserRole::CUSTOMER;
     showLandingPage();
 }
@@ -241,12 +221,10 @@ void MainWindow::handleGlobalError(int statusCode, const QString &message)
         loginPage->showErrorMessages(message);
         return;
     }
-
     if (stack->currentIndex() == SignUpIndex) {
         signUpPage->setErrorMessage(message);
         return;
     }
-
     loginPage->showErrorMessages(message);
 }
 

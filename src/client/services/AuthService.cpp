@@ -9,6 +9,7 @@
 #include <QNetworkReply> // Let's us receive responses from our web requests
 #include <nlohmann/json.hpp>
 #include "torquedesk/Json.h" // DTOs (Data Transfer Objects) define the shapes of our data
+#include <sstream>
 
 // This creates a shortcut so we can just type 'json' instead of 'nlohmann::json' every time
 using json = nlohmann::json;
@@ -28,31 +29,60 @@ AuthService::AuthService(TorqueNetworkManager *networkManager, QObject *parent)
 // and sends it to the server to create a new account.
 // --------------------------------------------------------------------------
 void AuthService::registerAccount(const std::string &fullName, const std::string &email,
-                                  const std::string &phone, const std::string &password,
-                                  bool isMechanic)
+                                  const std::string &phone,    const std::string &password,
+                                  bool isMechanic,
+                                  const std::string &shopName,
+                                  const std::string &hourlyRate,
+                                  const std::string &specialties,
+                                  const std::string &vin,
+                                  const std::string &make,
+                                  const std::string &model,
+                                  int year,
+                                  int mileage)
 {
-  // 1. Build a JSON object. JSON is just a text format that web servers easily understand.
-  json j;
-  j["fullName"] = fullName;
-  j["email"] = email;
-  j["phone"] = phone;
-  j["password"] = password;
-  j["role"] = isMechanic ? "mechanic" : "customer";
+    json j;
+    j["fullName"] = fullName;
+    j["email"]    = email;
+    j["phone"]    = phone;
+    j["password"] = password;
+    j["role"]     = isMechanic ? "mechanic" : "customer";
 
-  // 2. Convert that JSON object into plain text, and then into "Bytes" (raw data)
-  // because that is what the network manager needs to send it over the internet.
-  std::string jsonString = j.dump();
-  QByteArray body = QByteArray::fromStdString(jsonString);
+    if (isMechanic) {
+        j["shopName"] = shopName;
 
-  // 3. Send the request! We tell our network manager to POST (send new data) to the "/auth/register" URL.
-  // It gives us back a "reply" object which we can monitor to see when the server eventually responds.
-  QNetworkReply *reply = network->post("/auth/register", body);
+        if (!hourlyRate.empty()) {
+            try   { j["hourlyRate"] = std::stod(hourlyRate); }
+            catch (...) { j["hourlyRate"] = 0.0; }
+        }
 
-  // 4. Set an alarm (Connection). We tell Qt: "When this 'reply' announces it is completely finished downloading,
-  // please run my 'onRegisterFinished' function."
-  connect(reply, &QNetworkReply::finished, this, &AuthService::onRegisterFinished);
+        // Split CSV specialties into a JSON array
+        json specsArray = json::array();
+        std::stringstream ss(specialties);
+        std::string token;
+        while (std::getline(ss, token, ',')) {
+            const auto start = token.find_first_not_of(" \t");
+            const auto end   = token.find_last_not_of(" \t");
+            if (start != std::string::npos)
+                specsArray.push_back(token.substr(start, end - start + 1));
+        }
+        j["specialties"] = specsArray;
+
+    } else {
+        // Attach vehicle to the registration payload so the server
+        // can create it in the same transaction
+        json vehicle;
+        vehicle["vin"]     = vin;
+        vehicle["make"]    = make;
+        vehicle["model"]   = model;
+        vehicle["year"]    = year;
+        vehicle["mileage"] = mileage;
+        j["vehicle"] = vehicle;
+    }
+
+    QByteArray body = QByteArray::fromStdString(j.dump());
+    QNetworkReply *reply = network->post("/auth/register", body);
+    connect(reply, &QNetworkReply::finished, this, &AuthService::onRegisterFinished);
 }
-
 // --------------------------------------------------------------------------
 // onRegisterFinished: This function wakes up automatically the moment the
 // server answers our registration request.

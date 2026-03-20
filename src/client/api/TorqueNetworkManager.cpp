@@ -36,6 +36,12 @@ QNetworkReply *TorqueNetworkManager::post(const QString &endpoint, const QByteAr
   return manager->post(request, body);
 }
 
+QNetworkReply *TorqueNetworkManager::put(const QString &endpoint, const QByteArray &body)
+{
+  QNetworkRequest request = createRequest(endpoint);
+  return manager->put(request, body);
+}
+
 QNetworkReply *TorqueNetworkManager::patch(const QString &endpoint, const QByteArray &body)
 {
   QNetworkRequest request = createRequest(endpoint);

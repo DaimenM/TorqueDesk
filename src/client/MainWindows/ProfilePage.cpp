@@ -1,5 +1,4 @@
 #include "ProfilePage.h"
-
 #include "EditProfilePage.h"
 #include "../api/TorqueNetworkManager.h"
 
@@ -9,20 +8,18 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QFrame>
 #include <QNetworkReply>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QFont>
-
-// ── helpers ───────────────────────────────────────────────────────────────
+#include <QDebug>
 
 static void setField(QLabel *label, const QString &value)
 {
-    const QString v = value.trimmed();
-    label->setText(v.isEmpty() ? QStringLiteral("—") : v);
+    label->setText(value.trimmed().isEmpty() ? QString("N/A") : value.trimmed());
 }
-
-// ── constructor ───────────────────────────────────────────────────────────
 
 ProfilePage::ProfilePage(TorqueNetworkManager *network, QWidget *parent)
     : QWidget(parent), m_network(network)
@@ -34,7 +31,7 @@ ProfilePage::ProfilePage(TorqueNetworkManager *network, QWidget *parent)
     m_stack = new QStackedWidget(this);
     rootLayout->addWidget(m_stack);
 
-    // ── overview page ─────────────────────────────────────────────────────
+    // ── Overview page ─────────────────────────────────────────────────────
     m_overviewPage = new QWidget(this);
     auto *ol = new QVBoxLayout(m_overviewPage);
     ol->setContentsMargins(40, 40, 40, 40);
@@ -47,79 +44,114 @@ ProfilePage::ProfilePage(TorqueNetworkManager *network, QWidget *parent)
     title->setFont(tf);
     ol->addWidget(title);
 
-    // error label
     m_errorLabel = new QLabel(m_overviewPage);
     m_errorLabel->setStyleSheet("color: red;");
     m_errorLabel->setVisible(false);
     ol->addWidget(m_errorLabel);
 
-    // read-only form
+    // Common fields
     auto *form = new QFormLayout();
     form->setSpacing(10);
-
-    m_fullNameValue   = new QLabel(tr("Loading…"), m_overviewPage);
-    m_emailValue      = new QLabel(tr("Loading…"), m_overviewPage);
-    m_phoneValue      = new QLabel(tr("Loading…"), m_overviewPage);
-    m_bioValue        = new QLabel(tr("Loading…"), m_overviewPage);
-    m_bioValue->setWordWrap(true);
-
+    m_fullNameValue = new QLabel(tr("Loading..."), m_overviewPage);
+    m_emailValue    = new QLabel(tr("Loading..."), m_overviewPage);
+    m_phoneValue    = new QLabel(tr("Loading..."), m_overviewPage);
     form->addRow(tr("Name"),  m_fullNameValue);
     form->addRow(tr("Email"), m_emailValue);
     form->addRow(tr("Phone"), m_phoneValue);
-    form->addRow(tr("Bio"),   m_bioValue);
     ol->addLayout(form);
 
-    // mechanic-only section
+    // Mechanic-only section
     m_mechanicSection = new QWidget(m_overviewPage);
-    auto *mf = new QFormLayout(m_mechanicSection);
-    mf->setContentsMargins(0, 0, 0, 0);
-    mf->setSpacing(10);
-    m_tradeValue      = new QLabel(m_mechanicSection);
-    m_hourlyRateValue = new QLabel(m_mechanicSection);
-    mf->addRow(tr("Trade"),       m_tradeValue);
-    mf->addRow(tr("Hourly rate"), m_hourlyRateValue);
+    auto *mechOuter   = new QVBoxLayout(m_mechanicSection);
+    mechOuter->setContentsMargins(0, 0, 0, 0);
+    mechOuter->setSpacing(10);
+
+    auto *mechSep = new QFrame(m_mechanicSection);
+    mechSep->setFrameShape(QFrame::HLine);
+    mechSep->setFrameShadow(QFrame::Sunken);
+    mechOuter->addWidget(mechSep);
+
+    auto *mechTitle = new QLabel(tr("Mechanic Details"), m_mechanicSection);
+    QFont mf = mechTitle->font();
+    mf.setBold(true);
+    mechTitle->setFont(mf);
+    mechOuter->addWidget(mechTitle);
+
+    auto *mechForm = new QFormLayout();
+    mechForm->setContentsMargins(0, 0, 0, 0);
+    mechForm->setSpacing(10);
+    m_shopNameValue    = new QLabel(m_mechanicSection);
+    m_hourlyRateValue  = new QLabel(m_mechanicSection);
+    m_specialtiesValue = new QLabel(m_mechanicSection);
+    m_specialtiesValue->setWordWrap(true);
+    mechForm->addRow(tr("Shop name"),   m_shopNameValue);
+    mechForm->addRow(tr("Hourly rate"), m_hourlyRateValue);
+    mechForm->addRow(tr("Specialties"), m_specialtiesValue);
+    mechOuter->addLayout(mechForm);
     m_mechanicSection->setVisible(false);
     ol->addWidget(m_mechanicSection);
 
+    // Customer vehicle section
+    m_vehicleSection = new QWidget(m_overviewPage);
+    auto *vehOuter   = new QVBoxLayout(m_vehicleSection);
+    vehOuter->setContentsMargins(0, 0, 0, 0);
+    vehOuter->setSpacing(10);
+
+    auto *vehSep = new QFrame(m_vehicleSection);
+    vehSep->setFrameShape(QFrame::HLine);
+    vehSep->setFrameShadow(QFrame::Sunken);
+    vehOuter->addWidget(vehSep);
+
+    auto *vehTitle = new QLabel(tr("Your Vehicle"), m_vehicleSection);
+    QFont vf = vehTitle->font();
+    vf.setBold(true);
+    vehTitle->setFont(vf);
+    vehOuter->addWidget(vehTitle);
+
+    auto *vehForm = new QFormLayout();
+    vehForm->setContentsMargins(0, 0, 0, 0);
+    vehForm->setSpacing(10);
+    m_vinValue     = new QLabel(m_vehicleSection);
+    m_makeValue    = new QLabel(m_vehicleSection);
+    m_modelValue   = new QLabel(m_vehicleSection);
+    m_yearValue    = new QLabel(m_vehicleSection);
+    m_mileageValue = new QLabel(m_vehicleSection);
+    vehForm->addRow(tr("VIN"),     m_vinValue);
+    vehForm->addRow(tr("Make"),    m_makeValue);
+    vehForm->addRow(tr("Model"),   m_modelValue);
+    vehForm->addRow(tr("Year"),    m_yearValue);
+    vehForm->addRow(tr("Mileage"), m_mileageValue);
+    vehOuter->addLayout(vehForm);
+    m_vehicleSection->setVisible(false);
+    ol->addWidget(m_vehicleSection);
+
     ol->addSpacing(8);
 
-    // edit button
     m_editButton = new QPushButton(tr("Edit Profile"), m_overviewPage);
     m_editButton->setMinimumHeight(40);
     ol->addWidget(m_editButton);
-
     ol->addStretch(1);
 
-    // back button
     auto *bottomRow = new QHBoxLayout();
     m_backButton = new QPushButton(tr("Back"), m_overviewPage);
     bottomRow->addWidget(m_backButton);
     bottomRow->addStretch(1);
     ol->addLayout(bottomRow);
 
-    // ── edit page ─────────────────────────────────────────────────────────
+    // Edit page
     m_editProfilePage = new EditProfilePage(network, this);
+    m_stack->addWidget(m_overviewPage);
+    m_stack->addWidget(m_editProfilePage);
 
-    m_stack->addWidget(m_overviewPage);    // index 0
-    m_stack->addWidget(m_editProfilePage); // index 1
-
-    // ── connections ───────────────────────────────────────────────────────
-    connect(m_editButton, &QPushButton::clicked,
-            this, &ProfilePage::showEditProfile);
-    connect(m_backButton, &QPushButton::clicked,
-            this, &ProfilePage::backRequested);
-    // After a successful save, return to overview and refresh the data
-    connect(m_editProfilePage, &EditProfilePage::saveSucceeded,
-            this, &ProfilePage::loadProfile);
-    connect(m_editProfilePage, &EditProfilePage::backRequested,
-            this, &ProfilePage::showOverview);
+    connect(m_editButton, &QPushButton::clicked,  this, &ProfilePage::showEditProfile);
+    connect(m_backButton, &QPushButton::clicked,  this, &ProfilePage::backRequested);
+    connect(m_editProfilePage, &EditProfilePage::saveSucceeded, this, &ProfilePage::loadProfile);
+    connect(m_editProfilePage, &EditProfilePage::backRequested, this, &ProfilePage::showOverview);
 
     showOverview();
 }
 
 ProfilePage::~ProfilePage() = default;
-
-// ── public ────────────────────────────────────────────────────────────────
 
 void ProfilePage::setCurrentUser(UserId userId, UserRole role)
 {
@@ -135,8 +167,6 @@ void ProfilePage::loadProfile()
     fetchOverviewData();
 }
 
-// ── private ───────────────────────────────────────────────────────────────
-
 void ProfilePage::showOverview()
 {
     m_stack->setCurrentWidget(m_overviewPage);
@@ -151,7 +181,6 @@ void ProfilePage::showEditProfile()
 void ProfilePage::fetchOverviewData()
 {
     if (!m_network) return;
-
     if (m_userId <= 0) {
         m_errorLabel->setText(tr("No authenticated user."));
         m_errorLabel->setVisible(true);
@@ -159,14 +188,24 @@ void ProfilePage::fetchOverviewData()
     }
 
     m_errorLabel->setVisible(false);
-    m_fullNameValue->setText(tr("Loading…"));
-    m_emailValue->setText(tr("Loading…"));
-    m_phoneValue->setText(tr("Loading…"));
-    m_bioValue->setText(tr("Loading…"));
+    m_fullNameValue->setText(tr("Loading..."));
+    m_emailValue->setText(tr("Loading..."));
+    m_phoneValue->setText(tr("Loading..."));
     m_mechanicSection->setVisible(false);
+    m_vehicleSection->setVisible(false);
 
+    // Always fetch common user fields
     QNetworkReply *reply = m_network->get(QString("/users/%1").arg(m_userId));
     connect(reply, &QNetworkReply::finished, this, &ProfilePage::onProfileLoaded);
+
+    // Fetch role-specific data on separate endpoints
+    if (m_userRole == UserRole::MECHANIC) {
+        QNetworkReply *mReply = m_network->get(QString("/mechanics/%1").arg(m_userId));
+        connect(mReply, &QNetworkReply::finished, this, &ProfilePage::onMechanicLoaded);
+    } else {
+        QNetworkReply *vReply = m_network->get(QString("/users/%1/vehicles").arg(m_userId));
+        connect(vReply, &QNetworkReply::finished, this, &ProfilePage::onVehicleLoaded);
+    }
 }
 
 void ProfilePage::onProfileLoaded()
@@ -178,37 +217,67 @@ void ProfilePage::onProfileLoaded()
     if (reply->error() != QNetworkReply::NoError) {
         m_errorLabel->setText(tr("Failed to load profile."));
         m_errorLabel->setVisible(true);
-        // Reset loading placeholders
-        m_fullNameValue->setText(tr("—"));
-        m_emailValue->setText(tr("—"));
-        m_phoneValue->setText(tr("—"));
-        m_bioValue->setText(tr("—"));
+        m_fullNameValue->setText("N/A");
+        m_emailValue->setText("N/A");
+        m_phoneValue->setText("N/A");
         return;
     }
 
     const QJsonObject p = QJsonDocument::fromJson(reply->readAll()).object();
+    qDebug() << "Profile overview JSON:" << p;
 
-    populateFields(p["fullName"].toString(),
-                   p["email"].toString(),
-                   p["phone"].toString(),
-                   p["bio"].toString(),
-                   p["trade"].toString(),
-                   p["hourlyRate"].toString());
+    setField(m_fullNameValue, p["fullName"].toString());
+    setField(m_emailValue,    p["email"].toString());
+    setField(m_phoneValue,    p["phone"].toString());
 }
 
-void ProfilePage::populateFields(const QString &fullName, const QString &email,
-                                 const QString &phone,    const QString &bio,
-                                 const QString &trade,    const QString &hourlyRate)
+void ProfilePage::onMechanicLoaded()
 {
-    setField(m_fullNameValue, fullName);
-    setField(m_emailValue,    email);
-    setField(m_phoneValue,    phone);
-    setField(m_bioValue,      bio);
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply) return;
+    reply->deleteLater();
 
-    const bool isMechanic = (m_userRole == UserRole::MECHANIC);
-    m_mechanicSection->setVisible(isMechanic);
-    if (isMechanic) {
-        setField(m_tradeValue,      trade);
-        setField(m_hourlyRateValue, hourlyRate);
+    if (reply->error() != QNetworkReply::NoError) {
+        qDebug() << "Mechanic overview load failed:" << reply->errorString();
+        return;
     }
+
+    const QJsonObject m = QJsonDocument::fromJson(reply->readAll()).object();
+    qDebug() << "Mechanic overview JSON:" << m;
+
+    setField(m_shopNameValue, m["shopName"].toString());
+    setField(m_hourlyRateValue,
+             m["hourlyRate"].toDouble() > 0
+                 ? QString::number(m["hourlyRate"].toDouble(), 'f', 2) + " $/hr"
+                 : QString());
+
+    const QJsonArray specs = m["specialties"].toArray();
+    QStringList specList;
+    for (const QJsonValue &v : specs)
+        specList << v.toString();
+    setField(m_specialtiesValue, specList.join(", "));
+
+    m_mechanicSection->setVisible(true);
+}
+
+void ProfilePage::onVehicleLoaded()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply) return;
+    reply->deleteLater();
+
+    if (reply->error() != QNetworkReply::NoError) return;
+
+    const QJsonArray vehicles = QJsonDocument::fromJson(reply->readAll()).array();
+    qDebug() << "Vehicle overview JSON:" << vehicles;
+    if (vehicles.isEmpty()) return;
+
+    const QJsonObject v = vehicles.first().toObject();
+    setField(m_vinValue,     v["vin"].toString());
+    setField(m_makeValue,    v["make"].toString());
+    setField(m_modelValue,   v["model"].toString());
+    setField(m_yearValue,    QString::number(v["year"].toInt()));
+    setField(m_mileageValue, QString::number(v["mileage"].toInt()) + " km");
+
+    m_vehicleSection->setVisible(true);
 }

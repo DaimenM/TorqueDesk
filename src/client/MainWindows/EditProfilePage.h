@@ -1,21 +1,17 @@
 //
 // Created by Sviatoslav Kolodii on 2026-03-18.
 //
-
-#ifndef TORQUEDESK_EDITPROFILEPAGE_H
-#define TORQUEDESK_EDITPROFILEPAGE_H
+#pragma once
 
 #include <QWidget>
 #include <QString>
 #include "torquedesk/Types.h"
 
 class QLineEdit;
-class QTextEdit;
-class QComboBox;
 class QLabel;
 class QPushButton;
+class QSpinBox;
 class TorqueNetworkManager;
-
 
 class EditProfilePage : public QWidget {
 
@@ -24,6 +20,7 @@ class EditProfilePage : public QWidget {
 public:
     explicit EditProfilePage(TorqueNetworkManager *network, QWidget *parent = nullptr);
     ~EditProfilePage() override;
+
     void setCurrentUser(UserId userId, UserRole role);
     void loadProfile();
     void clearForm();
@@ -35,6 +32,10 @@ signals:
 private slots:
     void onLoadReply();
     void onSaveReply();
+    void onMechanicLoadReply();
+    void onMechanicSaveReply();
+    void onVehicleLoadReply();
+    void onVehicleSaveReply();
     void onSaveClicked();
 
 private:
@@ -42,27 +43,35 @@ private:
     void setFormEnabled(bool enabled);
     void showError(const QString &message);
 
-
     TorqueNetworkManager *m_network = nullptr;
+    UserId  m_userId     = -1;
+    QString m_role;
+    QString m_mechanicId; // real mechanic table ID — needed for PATCH /mechanics/{id}
+    QString m_vehicleId;  // real vehicle table ID  — needed for PATCH /vehicles/{id}
 
-
+    // ── Common fields (CustomerProfileUpdate) ─────────────────────────────
     QLineEdit *m_firstNameEdit = nullptr;
-    QLineEdit *m_lastNameEdit = nullptr;
-    QLineEdit *m_emailEdit = nullptr, *m_phoneEdit = nullptr;
-    QTextEdit *m_bioEdit = nullptr;
+    QLineEdit *m_lastNameEdit  = nullptr;
+    QLineEdit *m_emailEdit     = nullptr;
+    QLineEdit *m_phoneEdit     = nullptr;
 
-    QWidget *m_mechanicSection = nullptr;
-    QLineEdit  *m_tradeEdit       = nullptr;
-    QLineEdit  *m_hourlyRateEdit  = nullptr;
+    // ── Mechanic-only section (MechanicUpdateDTO) ─────────────────────────
+    QWidget   *m_mechanicSection = nullptr;
+    QLineEdit *m_shopNameEdit    = nullptr;
+    QLineEdit *m_hourlyRateEdit  = nullptr;
+    QLineEdit *m_specialtiesEdit = nullptr;
 
+    // ── Customer-only vehicle section (VehicleDTO) ────────────────────────
+    QWidget   *m_vehicleSection = nullptr;
+    QLineEdit *m_vinEdit        = nullptr;
+    QLineEdit *m_makeEdit       = nullptr;
+    QLineEdit *m_modelEdit      = nullptr;
+    QSpinBox  *m_yearSpin       = nullptr;
+    QSpinBox  *m_mileageSpin    = nullptr;
+
+    // ── Status / action widgets ───────────────────────────────────────────
     QLabel      *m_errorLabel  = nullptr;
     QLabel      *m_statusLabel = nullptr;
     QPushButton *m_saveButton  = nullptr;
     QPushButton *m_backButton  = nullptr;
-
-    UserId m_userId = -1;
-    QString m_role;
 };
-
-
-#endif //TORQUEDESK_EDITPROFILEPAGE_H

@@ -1,13 +1,11 @@
-#ifndef MAINWINDOW_H
-#define MAINWINDOW_H
- 
 #pragma once
+
 #include <QMainWindow>
 #include "torquedesk/DTO.h"
- 
+#include "SignUpPage.h"  // for SignUpData
+
 class QStackedWidget;
 class LandingPage;
-class SignUpPage;
 class LoginPage;
 class PasswordResetPage;
 class HomePage;
@@ -15,61 +13,51 @@ class MessagesPage;
 class ProfilePage;
 class TorqueNetworkManager;
 class AuthService;
- 
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
- 
+
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
- 
+
 private:
-    // ── pages ────────────────────────────────────────────────────────────────
-    QStackedWidget   *stack              = nullptr;
-    LandingPage      *landingPage        = nullptr;
-    SignUpPage       *signUpPage         = nullptr;
-    LoginPage        *loginPage          = nullptr;
-    PasswordResetPage *passwordResetPage = nullptr;
-    HomePage         *homePage           = nullptr;
-    MessagesPage     *messagesPage       = nullptr;
-    ProfilePage      *profilePage        = nullptr;
- 
-    // ── services ─────────────────────────────────────────────────────────────
-    TorqueNetworkManager *networkManager = nullptr;
-    AuthService          *authService    = nullptr;
-    UserId currentUserId_ = -1;
-    UserRole currentUserRole_ = UserRole::CUSTOMER;
- 
-    // ── page indices (must match the order of stack->addWidget calls) ────────
+    QStackedWidget    *stack              = nullptr;
+    LandingPage       *landingPage        = nullptr;
+    SignUpPage        *signUpPage         = nullptr;
+    LoginPage         *loginPage          = nullptr;
+    PasswordResetPage *passwordResetPage  = nullptr;
+    HomePage          *homePage           = nullptr;
+    MessagesPage      *messagesPage       = nullptr;
+    ProfilePage       *profilePage        = nullptr;
+
+    TorqueNetworkManager *networkManager  = nullptr;
+    AuthService          *authService     = nullptr;
+    UserId    currentUserId_   = -1;
+    UserRole  currentUserRole_ = UserRole::CUSTOMER;
+
     enum PageIndex {
-        LandingIndex      = 0,
-        SignUpIndex       = 1,
-        LoginIndex        = 2,
-        PasswordReset     = 3,
-        HomeIndex         = 4,
-        MessagesIndex     = 5,
-        ProfileIndex      = 6,
+        LandingIndex  = 0,
+        SignUpIndex   = 1,
+        LoginIndex    = 2,
+        PasswordReset = 3,
+        HomeIndex     = 4,
+        MessagesIndex = 5,
+        ProfileIndex  = 6,
     };
- 
-    // ── navigation helpers ────────────────────────────────────────────────────
+
     void showLandingPage();
     void showSignUpPage();
     void showLoginPage();
     void showPasswordResetPage();
     void showAuthenticatedHome(const AuthResult &result);
-    void showAuthenticatedHome();   ///< Back-button overload (no fresh result needed)
+    void showAuthenticatedHome();
     void showMessagesPage();
     void showEditProfilePage();
- 
+
 private slots:
-    void handleSignUpSubmitted(const QString &fname,
-                               const QString &lname,
-                               const QString &email,
-                               const QString &userType,
-                               const QString &password,
-                               const QString &confirmPassword);
- 
+    void handleSignUpSubmitted(const SignUpData &data);
     void handleLoginSubmitted(const QString &email, const QString &password);
     void handleRegisterSuccess(const AuthResult &result);
     void handleLoginSuccess(const AuthResult &result);
@@ -77,5 +65,3 @@ private slots:
     void handleGlobalError(int statusCode, const QString &message);
     void resetPasswordSubmitted(const QString oldPassword, const QString newPassword);
 };
- 
-#endif

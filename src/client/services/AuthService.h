@@ -20,9 +20,19 @@ public:
   /// @param phone phone number
   /// @param password plaintext password (the server will hash it before storing)
   /// @param isMechanic if true, the server will create a mechanic profile for this user; otherwise, it's a customer account
-  void registerAccount(const std::string &fullName, const std::string &email,
-                       const std::string &phone, const std::string &password,
-                       bool isMechanic = false);
+  void registerAccount(const std::string &fullName,
+                       const std::string &email,
+                       const std::string &phone,
+                       const std::string &password,
+                       bool isMechanic,
+                       const std::string &shopName    = {},
+                       const std::string &hourlyRate  = {},
+                       const std::string &specialties = {},
+                       const std::string &vin         = {},
+                       const std::string &make        = {},
+                       const std::string &model       = {},
+                       int year    = 0,
+                       int mileage = 0);
 
   // Called by the UI layer (e.g., LoginPage)
   void login(const std::string &email, const std::string &password);
