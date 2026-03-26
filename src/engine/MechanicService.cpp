@@ -158,8 +158,10 @@ std::vector<AppointmentDTO> MechanicService::listIncomingRequests(MechanicId mec
             if (appt.symptomFormId > 0) {
                 try {
                     auto form = db.getSymptomFormById(appt.symptomFormId);
-                    view.symptoms = form.description;
-                    view.severity = form.severity;
+                    if (form.has_value()) {
+                        view.symptoms = form->description;
+                        view.severity = form->severity;
+                    }
                 } catch (...) {}
             }
 
@@ -295,8 +297,10 @@ AppointmentDTO MechanicService::getAppointmentDetails(AppointmentId appointmentI
     if (appt->symptomFormId > 0){
         try {
             auto form = db.getSymptomFormById(appt->symptomFormId);
-            details.symptoms = form.description;
-            details.severity = form.severity;
+            if (form.has_value()) {
+                details.symptoms = form->description;
+                details.severity = form->severity;
+            }
         } catch (...) {}
     }
 

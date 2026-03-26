@@ -122,7 +122,7 @@ public:
     /// @brief Insert a new symptom form.
     SymptomFormId createSymptomForm(const SymptomFormRecord &form);
     /// @brief Fetch a symptom form by ID.
-    std::optional<SymptomFormRecord> DatabaseManager::getSymptomFormById(SymptomFormId formId);
+    std::optional<SymptomFormRecord> getSymptomFormById(SymptomFormId formId);
         /// @brief List symptom forms for a customer.
     std::vector<SymptomFormRecord> listSymptomFormsForCustomer(UserId customerId);
     /// @brief Partial-update a symptom form.
