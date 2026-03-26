@@ -3,6 +3,7 @@
  * @brief Production implementation of CustomerValidator with basic rules.
  */
 #pragma once
+#include <regex>
 
 #include "CustomerService.h"
 
@@ -13,13 +14,16 @@ public:
     /// @brief Name and email must be non-empty.
     bool validateCustomerProfile(const CustomerCreate& profile) override
     {
-        return !profile.fullName.empty() && !profile.email.empty();
+        return validateName(profile.fullName)&&
+        validateEmail(profile.email)&&
+        validatePhoneNumber(profile.phone)&&
+        profile.passwordHash.length()>=8;
     }
 
     /// @brief VIN, make, model non-empty; year positive.
     bool validateVehicle(const VehicleCreate& vehicle) override
     {
-        return !vehicle.vin.empty() && !vehicle.make.empty()
+        return vehicle.vin.length()==17 && !vehicle.make.empty()
             && !vehicle.model.empty() && vehicle.year > 0;
     }
 
@@ -41,6 +45,29 @@ public:
         return appointment.customerId > 0 && appointment.mechanicId > 0
             && appointment.formId > 0 && appointment.vehicleId > 0;
     }
+
+    /*======== Helper Functions ===========*/
+
+    bool validateName(std::string name){
+        for(unsigned char c: name){
+            if(!std::isalpha(c)) return false;
+        }
+        return true;
+    }
+    bool validateEmail(std::string email){
+        if(email.find("@") != std::string::npos
+        && email.find(".") != std::string::npos) return true;
+        return false;
+    }
+
+    bool validatePhoneNumber(std::string number){
+       const std::regex pattern("\\d{3}-\\d{3}-\\d{4}");
+       return std::regex_match(number, pattern);
+
+
+
+    }//I assume the phone number will be inputted with dashes --Daimen
+    
     
 
 };

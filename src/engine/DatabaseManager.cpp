@@ -570,6 +570,18 @@ bool DatabaseManager::updateVehicle(VehicleId vehicleId, const VehicleUpdate &up
         throw std::runtime_error(std::string("updateVehicle failed: ") + e.what());
     }
 }
+bool DatabaseManager::validateVehicleOwnership(UserId customerId, VehicleId vehicleId){
+    try{
+        SQLite::Statement stmt(db,
+        "SELECT * FROM vehicles WHERE id = ? AND ownerUserId = ?");
+        stmt.bind(1, static_cast<int64_t>(vehicleId));
+        stmt.bind(2, static_cast<int64_t>(customerId));
+        return stmt.executeStep();
+    }
+    catch(const SQLite::Exception &e){
+        throw std::runtime_error(std::string("validateVehicleOwnership failed: ") + e.what());
+    }
+}
 
 bool DatabaseManager::deleteVehicle(VehicleId vehicleId)
 {
@@ -1349,7 +1361,7 @@ bool DatabaseManager::cancelAppointment(AppointmentId appointmentId, const std::
 
 // ==================== Symptom Forms (lookup) ====================
 
-SymptomFormRecord DatabaseManager::getSymptomFormById(SymptomFormId formId)
+std::optional<SymptomFormRecord> DatabaseManager::getSymptomFormById(SymptomFormId formId)
 {
     if (formId <= 0)
         throw std::invalid_argument("getSymptomFormById: invalid formId");
@@ -1443,6 +1455,17 @@ bool DatabaseManager::deleteSymptomForm(SymptomFormId formId)
                            "DELETE FROM symptom_forms WHERE id = ?");
     stmt.bind(1, static_cast<int64_t>(formId));
     return stmt.exec() > 0;
+}
+
+bool DatabaseManager::validateFormOwnership(SymptomFormId formId, UserId customerId){
+    SQLite::Statement stmt(db,
+    "SELECT COUNT(*) FROM symptom_froms WHERE id = ? AND customerId = ?");
+    stmt.bind(1, static_cast<int64_t>(formId));
+    stmt.bind(2, static_cast<int64_t>(customerId));
+    if(stmt.executeStep()){
+        return stmt.getColumn(0).getInt() > 0;
+    }
+    return false;
 }
 
 // ==================== Reviews ====================

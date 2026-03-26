@@ -24,16 +24,10 @@ CustomerService::CustomerService(DatabaseManager *db, RatingEngine &ratingEngine
 
 VehicleId CustomerService::addVehicle(UserId customerId, const VehicleCreate &vehicle)
 {
-	if (customerId <= 0)
-	{
-		throw std::invalid_argument("addVehicle: invalid customerId");
+	if(!userExists(customerId)){
+		throw std::runtime_error("addVehicle: customer not found");
 	}
-
-	if (!validator.validateVehicle(vehicle))
-	{
-		throw std::invalid_argument("addVehicle: vehicle validation failed");
-	}
-
+	//check vin??
 	auto user = db->getUserRecordById(customerId);
 	if (!user.has_value())
 	{
@@ -82,9 +76,8 @@ VehicleDTO CustomerService::getVehicle(VehicleId vehicleId)
 
 std::vector<VehicleDTO> CustomerService::listVehicles(UserId customerId)
 {
-	if (customerId <= 0)
-	{
-		throw std::invalid_argument("listVehicles: invalid customerId");
+	if(!userExists(customerId)){
+		throw std::runtime_error("listVehicles: customer not found");
 	}
 
 	// This check must happen for all functions before we proceed with the rest of the function
@@ -120,9 +113,8 @@ std::vector<VehicleDTO> CustomerService::listVehicles(UserId customerId)
 
 bool CustomerService::updateVehicle(VehicleId vehicleId, const VehicleUpdate &updates)
 {
-	if (vehicleId <= 0)
-	{
-		return false;
+	if(!validateVehicleOwnership(updates.customerId, vehicleId)){
+		throw std::runtime_error("updateVehicle: vehicle not found");
 	}
 	// This check must happen for all functions before we proceed with the rest of the function
 	auto vehicle = db->getVehicleById(vehicleId);
@@ -140,19 +132,17 @@ bool CustomerService::updateVehicle(VehicleId vehicleId, const VehicleUpdate &up
 
 bool CustomerService::removeVehicle(VehicleId vehicleId)
 {
-	if (vehicleId <= 0)
-	{
-		return false;
+	if(!vehicleExists(vehicleId)){
+		throw std::runtime_error("removeVehicle: vehicle not found");
 	}
-
 	return db->deleteVehicle(vehicleId);
 }
 
 std::vector<MechanicMatch> CustomerService::findMatchingMechanics(UserId customerId, SymptomFormId formId)
 {
-	if (customerId <= 0 || formId <= 0)
+	if (!formExists(formId))
 	{
-		throw std::invalid_argument("findMatchingMechanics: invalid ids");
+		throw std::invalid_argument("findMatchingMechanics: invalid symptom form id");
 	}
 
 	auto user = db->getUserRecordById(customerId);
@@ -294,16 +284,34 @@ void CustomerService::unsubscribeFromJobUpdates(SubscriptionId subscriptionId)
 //  Private helper stubs
 // =====================================================================
 
+bool CustomerService::userExists(UserId userId){
+	return db->getUserRecordById(userId).has_value();
+}
+
 // TODO: Implement ownership check — verify customerId owns vehicleId
-void CustomerService::validateOwnership(UserId customerId, VehicleId vehicleId)
+bool CustomerService::vehicleExists(VehicleId vehicleId)
 {
-	// TODO: Implement — throw if customer does not own vehicle
+	return db->getVehicleById(vehicleId).has_value();
+}
+bool CustomerService::validateVehicleOwnership(UserId customerId, VehicleId vehicleId)
+{
+	if(!userExists(customerId)||!vehicleExists(vehicleId)) return false;
+	try{
+		return db->validateVehicleOwnership(customerId, vehicleId);
+	}
+	catch(const std::exception &e){
+		return false;
+	}
 }
 
 // TODO: Implement form ownership check — verify customerId owns formId
-void CustomerService::validateFormOwnership(UserId customerId, SymptomFormId formId)
+bool CustomerService::validateFormOwnership(UserId customerId, SymptomFormId formId)
 {
-	// TODO: Implement — throw if customer does not own symptom form
+	return db->validateFormOwnership(formId,customerId);
+}
+
+bool CustomerService::formExists(SymptomFormId formId){
+	return db->getSymptomFormById(formId).has_value();
 }
 
 // TODO: Implement review eligibility check
@@ -372,7 +380,7 @@ CustomerDTO CustomerService::getCustomerProfile(UserId customerId)
 bool CustomerService::updateCustomerProfile(UserId id, CustomerProfileUpdate &update)
 {
 
-	if (id <= 0)
+	if (!userExists(id))
 		throw std::invalid_argument("updateCustomerProfile: invalid customerId");
 	UserUpdate recUpdate{};
 	if (update.fullName.has_value())
@@ -386,7 +394,7 @@ bool CustomerService::updateCustomerProfile(UserId id, CustomerProfileUpdate &up
 
 bool CustomerService::deleteCustomerProfile(UserId customerId)
 {
-	if (customerId <= 0)
+	if (!userExists(customerId))
 	{
 		throw std::invalid_argument("deleteCustomerProfile: invalid customerId");
 	}
@@ -395,7 +403,7 @@ bool CustomerService::deleteCustomerProfile(UserId customerId)
 
 bool CustomerService::updateCustomerPasswordHash(UserId customerId, const std::string &newHash)
 {
-	if (customerId <= 0)
+	if (!userExists(customerId))
 		throw std::invalid_argument("updateCustomerPasswordHash: invalid customerId");
 	return db->updatePasswordHash(customerId, newHash);
 }
@@ -406,9 +414,9 @@ bool CustomerService::updateCustomerPasswordHash(UserId customerId, const std::s
 // TODO: Implement symptom form creation
 SymptomFormId CustomerService::createSymptomForm(const SymptomFormCreate &form)
 {
-	if (form.customerId <= 0)
+	if (!userExists(form.customerId))
 		throw std::invalid_argument("createSymptomForm: invalid customerId");
-	else if (form.vehicleId <= 0)
+	else if (vehicleExists(form.vehicleId))
 		throw std::invalid_argument("createSymptomForm: invalid vehicleId");
 	else if (!validator.validateSymptomForm(form))
 		throw std::invalid_argument("createSymptomForm: invalid symptom form");
@@ -423,25 +431,27 @@ SymptomFormId CustomerService::createSymptomForm(const SymptomFormCreate &form)
 // TODO: Implement get single symptom form
 SymptomFormDTO CustomerService::getSymptomForm(SymptomFormId formId)
 {
-	if (formId <= 0)
+	if (!formExists(formId))
 	{
 		throw std::invalid_argument("getSymptomForm: invalid formId");
 	}
 	auto formRec = db->getSymptomFormById(formId);
 	SymptomFormDTO dto{};
-	dto.formId = formRec.id;
-	dto.customerId = formRec.customerId;
-	dto.vehicleId = formRec.vehicleId;
-	dto.description = formRec.description;
-	dto.severity = formRec.severity;
-	dto.createdAt = formRec.createdAt;
+	if(formRec.has_value()){
+	dto.formId = formRec->id;
+	dto.customerId = formRec->customerId;
+	dto.vehicleId = formRec->vehicleId;
+	dto.description = formRec->description;
+	dto.severity = formRec->severity;
+	dto.createdAt = formRec->createdAt;
+}
 	return dto;
 }
 
 // TODO: Implement list symptom forms for customer
 std::vector<SymptomFormDTO> CustomerService::listSymptomForms(UserId customerId)
 {
-	if (customerId <= 0)
+	if (!userExists(customerId))
 		throw std::invalid_argument("listSymptomForms: invalid customerId");
 	auto formRecs = db->listSymptomFormsForCustomer(customerId);
 	std::vector<SymptomFormDTO> dtos;
@@ -463,7 +473,7 @@ std::vector<SymptomFormDTO> CustomerService::listSymptomForms(UserId customerId)
 // TODO: Implement symptom form update
 bool CustomerService::updateSymptomForm(SymptomFormId formId, const SymptomFormUpdate &updates)
 {
-	if (formId <= 0)
+	if (!formExists(formId))
 		throw std::invalid_argument("updatteSymptomForm: invalid formid");
 	SymptomFormRecord recUpdate{};
 	if (updates.description.has_value())
@@ -476,7 +486,7 @@ bool CustomerService::updateSymptomForm(SymptomFormId formId, const SymptomFormU
 // TODO: Implement symptom form deletion
 bool CustomerService::deleteSymptomForm(SymptomFormId formId)
 {
-	if (formId <= 0)
+	if (!formExists(formId))
 		throw std::invalid_argument("deleteSymptomForm: invalid formId");
 	return db->deleteSymptomForm(formId);
 }
@@ -489,7 +499,9 @@ bool CustomerService::deleteSymptomForm(SymptomFormId formId)
 
 AppointmentId CustomerService::requestAppointment(AppointmentCreate appointment)
 {
-	if (!validator.validateAppointment(appointment))
+	if (!validator.validateAppointment(appointment)
+	||!validateVehicleOwnership(appointment.customerId,appointment.vehicleId)
+	||!formExists(appointment.formId))
 		throw std::invalid_argument("requestAppointment: invalid appointment");
 	AppointmentRecord rec{};
 	rec.customerId = appointment.customerId;
@@ -551,8 +563,10 @@ AppointmentDTO CustomerService::getAppointment(AppointmentId appointmentId)
 		try
 		{
 			auto form = db->getSymptomFormById(appointment->symptomFormId);
-			dto.symptoms = form.description;
-			dto.severity = form.severity;
+			if(form.has_value()){
+			dto.symptoms = form->description;
+			dto.severity = form->severity;
+			}
 		}
 		catch (...) {}
 	}
@@ -611,8 +625,10 @@ std::vector<AppointmentDTO> CustomerService::listAppointments(UserId customerId)
 			try
 			{
 				auto form = db->getSymptomFormById(appointment.symptomFormId);
-				dto.symptoms = form.description;
-				dto.severity = form.severity;
+				if(form.has_value()){
+				dto.symptoms = form->description;
+				dto.severity = form->severity;
+				}
 			}
 			catch (...) {}
 		}

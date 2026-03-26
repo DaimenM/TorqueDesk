@@ -44,16 +44,19 @@ private:
     ProfitabilityEngine &profitabilityEngine;   ///< cost estimation engine
     CustomerValidator &validator;               ///< input validator
 
+    bool userExists(UserId userId);
+    bool vehicleExists(VehicleId vehicleId);
     /// @brief Verify customer owns the given vehicle, throw if not.
-    void validateOwnership(UserId customerId, VehicleId vehicleId);
+    bool validateVehicleOwnership(UserId customerId, VehicleId vehicleId);
     /// @brief Verify customer owns the given symptom form, throw if not.
-    void validateFormOwnership(UserId customerId, SymptomFormId formId);
+    bool validateFormOwnership(UserId customerId, SymptomFormId formId);
     /// @brief Check if customer is eligible to review a completed job.
     bool canReviewJob(UserId customerId, JobId jobId);
     /// @brief Load mechanics matching a symptom form and optional filters.
     std::vector<MechanicRecord> loadCandidateMechanics(const SymptomFormDTO &form, const MechanicSearchFilter &filters);
     /// @brief Score and sort candidate mechanics by match quality.
     std::vector<MechanicMatch> scoreAndRank(const std::vector<MechanicRecord> &candidates, const SymptomFormDTO &form);
+    bool formExists(SymptomFormId formId);
 
 public:
     CustomerService(DatabaseManager *db, RatingEngine &ratingEngine,
@@ -84,6 +87,7 @@ public:
     bool updateVehicle(VehicleId vehicleId, const VehicleUpdate &updates);
     /// @brief Delete a vehicle record.
     bool removeVehicle(VehicleId vehicleId);
+    bool validateVehicle(UserId customerId, VehicleId vehicleId);
 
     // ---- Symptom Forms ----
 
@@ -137,6 +141,7 @@ public:
     std::vector<ReviewDTO> listMyReviews(UserId customerId);
     /// @brief Delete a review by ID.
     bool deleteMyReview(ReviewId reviewId);
+    
 };
 
 #endif // CUSTOMERSERVICE_H

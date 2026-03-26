@@ -115,19 +115,21 @@ public:
     bool updateVehicle(VehicleId vehicleId, const VehicleUpdate &updates);
     /// @brief Delete a vehicle by ID.
     bool deleteVehicle(VehicleId vehicleId);
+    bool validateVehicleOwnership(UserId ownerUserId, VehicleId vehicleId);
 
     // -- Symptom Forms --
 
     /// @brief Insert a new symptom form.
     SymptomFormId createSymptomForm(const SymptomFormRecord &form);
     /// @brief Fetch a symptom form by ID.
-    SymptomFormRecord getSymptomFormById(SymptomFormId formId);
-    /// @brief List symptom forms for a customer.
+    std::optional<SymptomFormRecord> DatabaseManager::getSymptomFormById(SymptomFormId formId);
+        /// @brief List symptom forms for a customer.
     std::vector<SymptomFormRecord> listSymptomFormsForCustomer(UserId customerId);
     /// @brief Partial-update a symptom form.
     bool updateSymptomForm(SymptomFormId formId, const SymptomFormUpdate &updates);
     /// @brief Delete a symptom form.
     bool deleteSymptomForm(SymptomFormId formId);
+    bool validateFormOwnership(SymptomFormId formId, UserId customerId);
 
     // -- Mechanics --
 
