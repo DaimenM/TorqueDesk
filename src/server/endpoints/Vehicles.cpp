@@ -4,7 +4,7 @@
  *        symptom form.
  */
 #include "Vehicles.h"
-#include "DTOSerialization.h"
+#include "torquedesk/Json.h"
 
 //  All business logic goes through CustomerService — no direct db calls.
 net::awaitable<http::response<http::string_body>>

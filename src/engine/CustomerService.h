@@ -13,7 +13,7 @@
 #include "RatingEngine.h"
 #include "ProfitabilityEngine.h"
 #include "Records.h"
-#include "DTO.h"
+#include "torquedesk/DTO.h"
 
 /// @brief Abstract validator interface for customer-facing input validation.
 class CustomerValidator

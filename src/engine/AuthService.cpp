@@ -61,7 +61,7 @@ AuthenticatedUser AuthService::registerUser(const std::string &fullName,
 
     UserId userId = db_.createUser(rec);
     if (userId <= 0)
-        throw std::runtime_error("registerUser: failed to create user");
+        throw std::runtime_error("registerUser: failed to create user: " + db_.getLastError());
 
     return AuthenticatedUser{userId, role, fullName, email};
 }

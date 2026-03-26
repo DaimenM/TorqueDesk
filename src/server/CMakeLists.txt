@@ -28,6 +28,7 @@ add_executable(TorqueServer
 # Link the Engine, Boost, Threads, and jwt-cpp to this executable
 target_link_libraries(TorqueServer 
     PRIVATE 
+    TorqueShared
     TorqueEngine        # Database Logic
     Boost::system       # Networking (Asio + Beast)
     Threads::Threads    # Thread pool for DB operations

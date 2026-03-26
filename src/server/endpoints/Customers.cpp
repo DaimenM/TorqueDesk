@@ -6,6 +6,15 @@
 #include "../JwtManager.h"
 
 using json = nlohmann::json;
+
+namespace
+{
+bool canAccessUserRoute(const std::optional<AuthInfo> &auth, UserId userId)
+{
+    return auth.has_value() && auth->userId == userId;
+}
+} // namespace
+
 //  Main router — dispatches to private sub-handler coroutines
 // =====================================================================
 
@@ -39,11 +48,19 @@ CustomersHandler::handle(const http::request<http::string_body> &req,
                                              "Not found", ver, ka);
     }
 
+    if (path_parts.size() < 2 || path_parts[0] != "users")
+        co_return http_utils::make_error(http::status::not_found,
+                                         "Not found", ver, ka);
+
     // All remaining routes require a numeric userId in path_parts[1]
     UserId userId = http_utils::parse_int(path_parts[1]);
     if (userId < 0)
         co_return http_utils::make_error(http::status::bad_request,
                                          "Invalid user ID", ver, ka);
+
+    if (!canAccessUserRoute(auth, userId))
+        co_return http_utils::make_error(http::status::forbidden,
+                                         "Forbidden", ver, ka);
 
     // ── GET | PATCH | DELETE  /users/{id} ────────────────────────────
     if (path_parts.size() == 2 && path_parts[0] == "users")
@@ -130,8 +147,12 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
 {
     json body;
     bool parseOk = true;
-    try { body = json::parse(req.body()); }
-    catch (...) {
+    try
+    {
+        body = json::parse(req.body());
+    }
+    catch (...)
+    {
         parseOk = false;
     }
     if (!parseOk)
@@ -143,8 +164,8 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
                                          "Missing 'email' and/or 'password'", ver, ka);
 
     std::string fullName = body.value("fullName", "");
-    std::string email    = body["email"].get<std::string>();
-    std::string phone    = body.value("phone", "");
+    std::string email = body["email"].get<std::string>();
+    std::string phone = body.value("phone", "");
     std::string password = body["password"].get<std::string>();
 
     UserRole role = UserRole::CUSTOMER;
@@ -201,7 +222,9 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
                     MechanicCreate mc;
                     ctx.mechanicService.createMechanicProfile(userId, mc);
                 }
-                catch (...) { /* logged but doesn't fail registration */ }
+                catch (...)
+                { /* logged but doesn't fail registration */
+                }
                 co_return;
             },
             net::use_awaitable);
@@ -209,18 +232,20 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
 
     std::string token = JwtManager::generateToken(res.user->userId, res.user->role);
 
-    json responseBody = {
-        {"success", true},
-        {"userId", res.user->userId},
-        {"fullName", res.user->fullName},
-        {"email", res.user->email},
-        {"role", role == UserRole::MECHANIC ? "mechanic" : "customer"}};
+    // Build the nested Session DTO
+    Session sessionDto;
+    sessionDto.userId = res.user->userId;
+    sessionDto.role = res.user->role;
 
-    auto response = http_utils::make_json_response(http::status::created, responseBody, ver, ka);
-    // set HttpOnly cookie with JWT so subsequent requests are authenticated
-    response.set(http::field::set_cookie,
-                 "session_token=" + token + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400");
-    co_return response;
+    // Build the main AuthResult DTO
+    AuthResult resultDto;
+    resultDto.success = true;
+    resultDto.message = "Registration successful";
+    resultDto.session = sessionDto;
+    resultDto.token = token;
+
+    // Serialize and return
+    co_return http_utils::make_json_response(http::status::created, json(resultDto), ver, ka);
 }
 
 // POST /auth/login
@@ -231,8 +256,12 @@ CustomersHandler::loginUser(const http::request<http::string_body> &req,
 {
     json body;
     bool parseOk = true;
-    try { body = json::parse(req.body()); }
-    catch (...) {
+    try
+    {
+        body = json::parse(req.body());
+    }
+    catch (...)
+    {
         parseOk = false;
     }
     if (!parseOk)
@@ -243,7 +272,7 @@ CustomersHandler::loginUser(const http::request<http::string_body> &req,
         co_return http_utils::make_error(http::status::bad_request,
                                          "Missing 'email' and/or 'password'", ver, ka);
 
-    std::string email    = body["email"].get<std::string>();
+    std::string email = body["email"].get<std::string>();
     std::string password = body["password"].get<std::string>();
 
     struct Result
@@ -277,17 +306,20 @@ CustomersHandler::loginUser(const http::request<http::string_body> &req,
 
     std::string token = JwtManager::generateToken(res.user->userId, res.user->role);
 
-    json responseBody = {
-        {"success", true},
-        {"userId", res.user->userId},
-        {"fullName", res.user->fullName},
-        {"email", res.user->email},
-        {"role", res.user->role == UserRole::MECHANIC ? "mechanic" : "customer"}};
+    // Build the nested Session DTO
+    Session sessionDto;
+    sessionDto.userId = res.user->userId;
+    sessionDto.role = res.user->role;
 
-    auto response = http_utils::make_json_response(http::status::ok, responseBody, ver, ka);
-    response.set(http::field::set_cookie,
-                 "session_token=" + token + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400");
-    co_return response;
+    // Build the main AuthResult DTO
+    AuthResult resultDto;
+    resultDto.success = true;
+    resultDto.message = "Login successful";
+    resultDto.session = sessionDto;
+    resultDto.token = token;
+
+    // Serialize the DTO instantly using the json() cast
+    co_return http_utils::make_json_response(http::status::ok, json(resultDto), ver, ka);
 }
 
 // POST /auth/logout
@@ -298,11 +330,7 @@ CustomersHandler::logoutUser(unsigned ver, bool ka)
         {"success", true},
         {"message", "Logged out"}};
 
-    auto response = http_utils::make_json_response(http::status::ok, responseBody, ver, ka);
-    // expire cookie to log out
-    response.set(http::field::set_cookie,
-                 "session_token=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
-    co_return response;
+    co_return http_utils::make_json_response(http::status::ok, responseBody, ver, ka);
 }
 
 // =====================================================================

@@ -82,7 +82,10 @@ HttpSession::route_request(const http::request<http::string_body> &req)
     std::optional<AuthInfo> auth;
     if (!isPublic)
     {
-        auto token = http_utils::parse_cookie(req, "session_token");
+        auto token = http_utils::parse_bearer_token(req);
+        if (token.empty())
+            token = http_utils::parse_cookie(req, "session_token");
+
         if (token.empty())
             co_return http_utils::make_error(http::status::unauthorized,
                                              "Authentication required",

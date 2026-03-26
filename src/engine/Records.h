@@ -6,62 +6,11 @@
  */
 #pragma once
 
+#include "torquedesk/Types.h"
+
+#include <optional>
 #include <string>
 #include <vector>
-#include <optional>
-#include <cstdint>
-
-// ----------- ID Types -----------
-using UserId = int64_t;        ///< unique user identifier
-using VehicleId = int64_t;     ///< unique vehicle identifier
-using SymptomFormId = int64_t; ///< unique symptom form identifier
-using MechanicId = int64_t;    ///< unique mechanic identifier
-using AppointmentId = int64_t; ///< unique appointment identifier
-using JobId = int64_t;         ///< unique job identifier
-using JobNoteId = int64_t;     ///< unique job note identifier
-using ReviewId = int64_t;      ///< unique review identifier
-
-// ----------- Enums -----------
-
-/// @brief User account role.
-enum class UserRole {
-    CUSTOMER,  ///< regular customer
-    MECHANIC   ///< mechanic / shop owner
-};
-
-/// @brief Lifecycle states for an appointment.
-enum class AppointmentStatus {
-    REQUESTED,   ///< customer submitted request
-    CONFIRMED,   ///< mechanic accepted
-    SCHEDULED,   ///< date/time locked in
-    IN_PROGRESS, ///< work underway
-    CANCELLED,   ///< either party cancelled
-    COMPLETED    ///< job finished
-};
-
-/// @brief Stages a job progresses through.
-enum class JobStage {
-    RECEIVED,    ///< vehicle received at shop
-    DIAGNOSTICS, ///< running diagnostics
-    PARTS,       ///< waiting on / ordering parts
-    REPAIR,      ///< active repair work
-    QA,          ///< quality assurance check
-    DONE         ///< work complete
-};
-
-// ----------- Shared time structs (DB + services can reuse) -----------
-
-/// @brief A time window with start and end ISO datetimes.
-struct TimeSlot {
-    std::string start; ///< ISO datetime start
-    std::string end;   ///< ISO datetime end
-};
-
-/// @brief A date range filter for queries.
-struct DateRange {
-    std::string start; ///< ISO datetime start
-    std::string end;   ///< ISO datetime end
-};
 
 // ----------- DB Records + Updates -----------
 

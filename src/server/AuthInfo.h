@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include "../engine/Records.h"
+#include "torquedesk/Types.h"
 
 /// @brief Identity extracted from a verified JWT token.
 struct AuthInfo

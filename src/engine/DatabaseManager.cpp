@@ -36,6 +36,30 @@ static void ensureCustomersSchema(SQLite::Database &db)
         "password TEXT NOT NULL, "
         "role INTEGER NOT NULL CHECK(role IN (0, 1)), "
         "createdAt TEXT NOT NULL DEFAULT (datetime('now')))");
+
+    // If the DB already exists from an older schema version, SQLite will not
+    // add new columns automatically because this is `CREATE TABLE IF NOT EXISTS`.
+    // Add any missing columns that current code expects.
+    auto tryAddColumn = [&](const std::string &sql)
+    {
+        try
+        {
+            db.exec(sql);
+        }
+        catch (...)
+        {
+            // Ignore failures (e.g. duplicate column name, unsupported ALTER, etc.).
+            // If a required column is still missing, the signup endpoint will surface it.
+        }
+    };
+
+    tryAddColumn("ALTER TABLE customers ADD COLUMN name TEXT DEFAULT ''");
+    tryAddColumn("ALTER TABLE customers ADD COLUMN phone TEXT DEFAULT ''");
+    tryAddColumn("ALTER TABLE customers ADD COLUMN password TEXT");
+    tryAddColumn("ALTER TABLE customers ADD COLUMN role INTEGER DEFAULT 0");
+    tryAddColumn(
+        "ALTER TABLE customers ADD COLUMN createdAt TEXT DEFAULT (datetime('now'))");
+    tryAddColumn("ALTER TABLE customers ADD COLUMN email TEXT");
 }
 
 static void ensureVehiclesSchema(SQLite::Database &db)
@@ -206,6 +230,11 @@ DatabaseManager::DatabaseManager() : db("torquedesk.db", SQLite::OPEN_READWRITE 
 
 DatabaseManager::~DatabaseManager() {}
 
+std::string DatabaseManager::getLastError() const
+{
+    return lastError_;
+}
+
 // ==================== Utility methods ====================
 
 bool DatabaseManager::deleteUser(UserId userId)
@@ -247,6 +276,7 @@ UserId DatabaseManager::createUser(const UserRecord &user)
 {
     try
     {
+        lastError_.clear();
         SQLite::Statement query(db,
                                 "INSERT INTO customers (name, phone, email, password, role, createdAt) VALUES (?, ?, ?, ?, ?, ?)");
 
@@ -263,6 +293,7 @@ UserId DatabaseManager::createUser(const UserRecord &user)
     catch (std::exception &e)
     {
         std::cerr << "Create User Error: " << e.what() << std::endl;
+        lastError_ = e.what();
         return -1;
     }
 }
