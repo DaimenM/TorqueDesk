@@ -20,6 +20,33 @@
 #include <QJsonArray>
 #include <QDebug>
 
+namespace {
+QString extractErrorMessage(const QByteArray &body, const QString &fallback)
+{
+    if (body.isEmpty()) {
+        return fallback;
+    }
+
+    const QJsonDocument doc = QJsonDocument::fromJson(body);
+    if (doc.isObject()) {
+        const QJsonObject obj = doc.object();
+        const QString message = obj.value("error").toString(
+            obj.value("message").toString(
+                obj.value("detail").toString()));
+        if (!message.trimmed().isEmpty()) {
+            return message;
+        }
+    }
+
+    const QString plain = QString::fromUtf8(body).trimmed();
+    if (!plain.isEmpty() && !plain.startsWith('<')) {
+        return plain;
+    }
+
+    return fallback;
+}
+} // namespace
+
 MyAppointmentsPage::MyAppointmentsPage(TorqueNetworkManager *network, QWidget *parent)
     : QWidget(parent), m_network(network)
 {
@@ -179,8 +206,8 @@ void MyAppointmentsPage::onAppointmentsReply()
     const QByteArray body = reply->readAll();
     qDebug() << "Appointments reply — status:" << status << "body:" << body;
 
-    if (reply->error() != QNetworkReply::NoError) {
-        m_errorLabel->setText(tr("Failed to load appointments."));
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to load appointments.")));
         m_errorLabel->setVisible(true);
         return;
     }
@@ -282,13 +309,14 @@ void MyAppointmentsPage::onAcceptReply()
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    qDebug() << "Accept reply — status:" << status;
+    const QByteArray body = reply->readAll();
+    qDebug() << "Accept reply — status:" << status << "body:" << body;
 
     m_acceptButton->setEnabled(true);
     m_declineButton->setEnabled(true);
 
-    if (reply->error() != QNetworkReply::NoError) {
-        m_errorLabel->setText(tr("Failed to accept appointment."));
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to accept appointment.")));
         m_errorLabel->setVisible(true);
         return;
     }
@@ -304,13 +332,14 @@ void MyAppointmentsPage::onDeclineReply()
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    qDebug() << "Decline reply — status:" << status;
+    const QByteArray body = reply->readAll();
+    qDebug() << "Decline reply — status:" << status << "body:" << body;
 
     m_acceptButton->setEnabled(true);
     m_declineButton->setEnabled(true);
 
-    if (reply->error() != QNetworkReply::NoError) {
-        m_errorLabel->setText(tr("Failed to decline appointment."));
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to decline appointment.")));
         m_errorLabel->setVisible(true);
         return;
     }

@@ -21,6 +21,33 @@
 #include <QJsonArray>
 #include <QDebug>
 
+namespace {
+QString extractErrorMessage(const QByteArray &body, const QString &fallback)
+{
+    if (body.isEmpty()) {
+        return fallback;
+    }
+
+    const QJsonDocument doc = QJsonDocument::fromJson(body);
+    if (doc.isObject()) {
+        const QJsonObject obj = doc.object();
+        const QString message = obj.value("error").toString(
+            obj.value("message").toString(
+                obj.value("detail").toString()));
+        if (!message.trimmed().isEmpty()) {
+            return message;
+        }
+    }
+
+    const QString plain = QString::fromUtf8(body).trimmed();
+    if (!plain.isEmpty() && !plain.startsWith('<')) {
+        return plain;
+    }
+
+    return fallback;
+}
+} // namespace
+
 JobDetailPage::JobDetailPage(TorqueNetworkManager *network, QWidget *parent)
     : QWidget(parent), m_network(network)
 {
@@ -185,8 +212,8 @@ void JobDetailPage::onJobReply()
     const QByteArray body = reply->readAll();
     qDebug() << "Job detail reply — status:" << status << "body:" << body;
 
-    if (reply->error() != QNetworkReply::NoError) {
-        m_errorLabel->setText(tr("Failed to load job details."));
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to load job details.")));
         m_errorLabel->setVisible(true);
         return;
     }
@@ -285,10 +312,11 @@ void JobDetailPage::onUpdateStageReply()
     setActionsEnabled(true);
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    qDebug() << "Update stage reply — status:" << status;
+    const QByteArray body = reply->readAll();
+    qDebug() << "Update stage reply — status:" << status << "body:" << body;
 
-    if (reply->error() != QNetworkReply::NoError) {
-        m_errorLabel->setText(tr("Failed to update stage."));
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to update stage.")));
         m_errorLabel->setVisible(true);
         return;
     }
@@ -306,10 +334,11 @@ void JobDetailPage::onCompleteReply()
     setActionsEnabled(true);
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    qDebug() << "Complete reply — status:" << status;
+    const QByteArray body = reply->readAll();
+    qDebug() << "Complete reply — status:" << status << "body:" << body;
 
-    if (reply->error() != QNetworkReply::NoError) {
-        m_errorLabel->setText(tr("Failed to mark job complete."));
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to mark job complete.")));
         m_errorLabel->setVisible(true);
         return;
     }
@@ -327,10 +356,11 @@ void JobDetailPage::onAddNoteReply()
     setActionsEnabled(true);
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    qDebug() << "Add note reply — status:" << status;
+    const QByteArray body = reply->readAll();
+    qDebug() << "Add note reply — status:" << status << "body:" << body;
 
-    if (reply->error() != QNetworkReply::NoError) {
-        m_errorLabel->setText(tr("Failed to add note."));
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to add note.")));
         m_errorLabel->setVisible(true);
         return;
     }

@@ -5,6 +5,7 @@
 
 #include "../api/TorqueNetworkManager.h"
 #include "../services/AuthService.h"
+#include "../services/ChatService.h"
 #include "HomePage.h"
 #include "LandingPage.h"
 #include "LoginPage.h"
@@ -18,6 +19,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     networkManager = new TorqueNetworkManager(this);
     authService    = new AuthService(networkManager, this);
+    chatService    = new ChatService(networkManager, this);
 
     stack = new QStackedWidget(this);
     setCentralWidget(stack);
@@ -27,7 +29,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     loginPage             = new LoginPage(this);
     passwordResetPage     = new PasswordResetPage(this);
     homePage              = new HomePage(this);
-    messagesPage          = new MessagesPage(networkManager, this);
+    messagesPage          = new MessagesPage(chatService, this);
     profilePage           = new ProfilePage(networkManager, this);
     mechanicDashboardPage = new MechanicDashboardPage(networkManager, this);
 

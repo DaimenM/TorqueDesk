@@ -578,3 +578,72 @@ inline void to_json(json &j, const MechanicCreate &m)
         {"hourlyRate", m.hourlyRate},
         {"specialties", m.specialties}};
 }
+
+// ── Chat / Messaging DTOs ──────────────────────────────────────────────────
+
+inline void to_json(json &j, const ConversationDTO &c)
+{
+    j = json{
+        {"id", c.id},
+        {"participantId", c.participantId},
+        {"participantName", c.participantName},
+        {"lastMessage", c.lastMessage},
+        {"lastMessageAt", c.lastMessageAt}};
+}
+
+inline void from_json(const json &j, ConversationDTO &c)
+{
+    j.at("id").get_to(c.id);
+    c.participantId = j.value("participantId", UserId{0});
+    c.participantName = j.value("participantName", std::string{});
+    c.lastMessage = j.value("lastMessage", std::string{});
+    c.lastMessageAt = j.value("lastMessageAt", std::string{});
+}
+
+inline void to_json(json &j, const MessageDTO &m)
+{
+    j = json{
+        {"messageId", m.messageId},
+        {"senderId", m.senderId},
+        {"senderName", m.senderName},
+        {"content", m.content},
+        {"isOwn", m.isOwn},
+        {"createdAt", m.createdAt}};
+}
+
+inline void from_json(const json &j, MessageDTO &m)
+{
+    m.messageId = j.value("messageId", MessageId{0});
+    m.senderId = j.value("senderId", UserId{0});
+    m.senderName = j.value("senderName", std::string{});
+    m.content = j.value("content", std::string{});
+    m.isOwn = j.value("isOwn", false);
+    m.createdAt = j.value("createdAt", std::string{});
+}
+
+inline void to_json(json &j, const ConversationThreadDTO &t)
+{
+    j = json{
+        {"conversationId", t.conversationId},
+        {"participantsName", t.participantsName},
+        {"messages", t.messages}};
+}
+
+inline void from_json(const json &j, ConversationThreadDTO &t)
+{
+    j.at("conversationId").get_to(t.conversationId);
+    t.participantsName = j.value("participantsName", std::string{});
+    if (j.contains("messages"))
+        j.at("messages").get_to(t.messages);
+}
+
+inline void from_json(const json &j, MessageCreate &m)
+{
+    j.at("content").get_to(m.content);
+}
+
+inline void from_json(const json &j, ConversationCreate &c)
+{
+    j.at("recipientId").get_to(c.recipientId);
+    j.at("content").get_to(c.content);
+}

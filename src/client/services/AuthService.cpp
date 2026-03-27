@@ -14,6 +14,28 @@
 // This creates a shortcut so we can just type 'json' instead of 'nlohmann::json' every time
 using json = nlohmann::json;
 
+namespace {
+QString extractBackendErrorMessage(const std::string &responseData)
+{
+  if (responseData.empty())
+    return {};
+
+  try
+  {
+    const json j = json::parse(responseData);
+    const std::string message =
+        j.value("error", j.value("message", j.value("detail", std::string{})));
+    if (!message.empty())
+      return QString::fromStdString(message);
+  }
+  catch (...)
+  {
+  }
+
+  return {};
+}
+} // namespace
+
 // --------------------------------------------------------------------------
 // Constructor: This runs exactly once when an AuthService is created.
 // --------------------------------------------------------------------------
@@ -140,21 +162,10 @@ void AuthService::onRegisterFinished()
 
   // Non-2xx response: map common codes to friendly messages and/or show the
   // backend's JSON error payload.
-  std::string serverError;
-  try
+  const QString serverError = extractBackendErrorMessage(responseData);
+  if (!serverError.isEmpty())
   {
-    // Server errors are in the form: {"error":"..."}
-    json j = json::parse(responseData);
-    serverError = j.value("error", std::string{});
-  }
-  catch (...)
-  {
-    // Ignore parse errors; we'll fallback to statusCode-based messaging.
-  }
-
-  if (!serverError.empty())
-  {
-    emit registerFailed(QString::fromStdString(serverError));
+    emit registerFailed(serverError);
     return;
   }
 
@@ -210,13 +221,13 @@ void AuthService::onLoginFinished()
   // 2. Interpret by HTTP status code first.
   // QNetworkReply::error() may remain NoError for HTTP 4xx/5xx, so use statusCode.
   const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+  const std::string responseData = reply->readAll().toStdString();
 
   // Success: parse JSON, set token, navigate.
   if (statusCode >= 200 && statusCode < 300 && reply->error() == QNetworkReply::NoError)
   {
     try
     {
-      std::string responseData = reply->readAll().toStdString();
       qDebug() << "Login response:" << QString::fromStdString(responseData);
       json j = json::parse(responseData);
       AuthResult result = j.get<AuthResult>();
@@ -234,6 +245,20 @@ void AuthService::onLoginFinished()
 
   // Failure: map status codes to friendly messages.
   qDebug() << "Login failed, http status:" << statusCode << reply->errorString();
+
+  const QString serverError = extractBackendErrorMessage(responseData);
+  if (!serverError.isEmpty())
+  {
+    emit loginFailed(serverError);
+    return;
+  }
+
+  if (statusCode == 0 && reply->error() != QNetworkReply::NoError)
+  {
+    emit loginFailed(QString("Login failed: %1").arg(reply->errorString()));
+    return;
+  }
+
   if (statusCode == 401)
     emit loginFailed("Invalid email or password.");
   else

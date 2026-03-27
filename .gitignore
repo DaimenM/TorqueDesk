@@ -8,3 +8,5 @@ torquedesk.db
 CMakeUserPresets.json
 #Daimen's build instructions
 build.txt
+# Claude
+CLAUDE.md

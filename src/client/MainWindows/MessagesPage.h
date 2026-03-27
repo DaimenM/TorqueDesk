@@ -8,6 +8,7 @@
 #include <QWidget>
 #include <QString>
 #include <QJsonArray>
+#include <QJsonObject>
 
 class QVBoxLayout;
 class QHBoxLayout;
@@ -18,13 +19,13 @@ class QLineEdit;
 class QPushButton;
 class QScrollArea;
 class QStackedWidget;
-class TorqueNetworkManager;
+class ChatService;
 
 class MessagesPage : public QWidget{
 Q_OBJECT
 
 public:
-    explicit MessagesPage(TorqueNetworkManager *network, QWidget *parent = nullptr);
+    explicit MessagesPage(ChatService *chatService, QWidget *parent = nullptr);
     ~MessagesPage() override;
     void loadConversations();
 
@@ -34,19 +35,18 @@ signals:
 private slots:
     void onConversationSelected(QListWidgetItem *item);
     void onSendClicked();
-    void onConversationsReply();
-    void onThreadReply();
-    void onSendReply();
+    void onConversationsLoaded(const QJsonArray &conversations);
+    void onThreadLoaded(const QJsonObject &thread);
+    void onMessageSent();
 
 private:
     void buildUI();
-    void loadThread(const QString &conversationId);
     void appendBubble(const QString &sender, const QString &body,bool isOwn);
     void clearThread();
     void setThreadVisible(bool visible);
 
 
-    TorqueNetworkManager *m_network = nullptr;
+    ChatService *m_chatService = nullptr;
     QString m_activeConversationId;
 
     QListWidget *m_conversationList = nullptr;

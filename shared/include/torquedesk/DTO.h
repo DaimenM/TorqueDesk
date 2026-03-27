@@ -240,3 +240,45 @@ struct ReviewDTO
     std::string createdAt;
     std::string customerName;
 };
+
+/// @brief Conversation summary for the conversation list view.
+struct ConversationDTO
+{
+    ConversationId id{};
+    UserId participantId{};
+    std::string participantName;
+    std::string lastMessage;
+    std::string lastMessageAt;
+};
+
+/// @brief Single chat message in a conversation thread.
+struct MessageDTO
+{
+    MessageId messageId{};
+    UserId senderId{};
+    std::string senderName;
+    std::string content;
+    bool isOwn{false};
+    std::string createdAt;
+};
+
+/// @brief Full conversation thread returned by GET /messages/{id}.
+struct ConversationThreadDTO
+{
+    ConversationId conversationId{};
+    std::string participantsName;
+    std::vector<MessageDTO> messages;
+};
+
+/// @brief Payload for sending a new message.
+struct MessageCreate
+{
+    std::string content;
+};
+
+/// @brief Payload for starting a new conversation.
+struct ConversationCreate
+{
+    UserId recipientId{};
+    std::string content;
+};

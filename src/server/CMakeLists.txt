@@ -23,6 +23,7 @@ add_executable(TorqueServer
     endpoints/Reviews.cpp
     endpoints/Symptoms.cpp
     endpoints/Vehicles.cpp
+    endpoints/Messages.cpp
 )
 
 # Link the Engine, Boost, Threads, and jwt-cpp to this executable

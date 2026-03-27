@@ -141,3 +141,20 @@ struct MechanicSearchFilter {
     std::optional<std::string> specialty;
     std::optional<double> maxDistanceKm; // can be stubbed in MVP
 };
+
+/// @brief Row from the conversations table.
+struct ConversationRecord {
+    ConversationId id{};
+    UserId participantA{};
+    UserId participantB{};
+    std::string createdAt;
+};
+
+/// @brief Row from the messages table.
+struct MessageRecord {
+    MessageId id{};
+    ConversationId conversationId{};
+    UserId senderId{};
+    std::string content;
+    std::string createdAt;
+};

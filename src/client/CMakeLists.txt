@@ -57,6 +57,7 @@ add_executable(TorqueClient
         Mechanic/MyJobsPage.h
         api/TorqueNetworkManager.cpp
         services/AuthService.cpp
+        services/ChatService.cpp
 )
 
 target_link_libraries(TorqueClient

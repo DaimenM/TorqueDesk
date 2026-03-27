@@ -200,6 +200,36 @@ static void ensureReviewsSchema(SQLite::Database &db)
     db.exec("CREATE INDEX IF NOT EXISTS idx_reviews_customer ON reviews(customerId)");
 }
 
+static void ensureConversationsSchema(SQLite::Database &db)
+{
+    db.exec(
+        "CREATE TABLE IF NOT EXISTS conversations ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "participantA INTEGER NOT NULL, "
+        "participantB INTEGER NOT NULL, "
+        "createdAt TEXT NOT NULL DEFAULT (datetime('now')), "
+        "FOREIGN KEY(participantA) REFERENCES customers(id), "
+        "FOREIGN KEY(participantB) REFERENCES customers(id), "
+        "UNIQUE(participantA, participantB))");
+    db.exec("CREATE INDEX IF NOT EXISTS idx_conversations_participantA ON conversations(participantA)");
+    db.exec("CREATE INDEX IF NOT EXISTS idx_conversations_participantB ON conversations(participantB)");
+}
+
+static void ensureMessagesSchema(SQLite::Database &db)
+{
+    db.exec(
+        "CREATE TABLE IF NOT EXISTS messages ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "conversationId INTEGER NOT NULL, "
+        "senderId INTEGER NOT NULL, "
+        "content TEXT NOT NULL, "
+        "createdAt TEXT NOT NULL DEFAULT (datetime('now')), "
+        "FOREIGN KEY(conversationId) REFERENCES conversations(id), "
+        "FOREIGN KEY(senderId) REFERENCES customers(id))");
+    db.exec("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversationId)");
+    db.exec("CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(conversationId, createdAt)");
+}
+
 // enable FK enforcement then create all tables
 static void ensureAllSchemas(SQLite::Database &db)
 {
@@ -213,6 +243,8 @@ static void ensureAllSchemas(SQLite::Database &db)
     ensureJobsSchema(db);
     ensureJobNotesSchema(db);
     ensureReviewsSchema(db);
+    ensureConversationsSchema(db);
+    ensureMessagesSchema(db);
 }
 
 // ==================== Constructor / Destructor ====================
@@ -1730,5 +1762,179 @@ AppointmentId DatabaseManager::createAppointment(const AppointmentRecord &req)
     catch (const SQLite::Exception &e)
     {
         throw std::runtime_error(std::string("createAppointment failed: ") + e.what());
+    }
+}
+
+// ==================== Conversations & Messages ====================
+
+ConversationId DatabaseManager::createConversation(UserId participantA, UserId participantB)
+{
+    // Normalize ordering so the UNIQUE constraint works consistently
+    UserId a = std::min(participantA, participantB);
+    UserId b = std::max(participantA, participantB);
+    try
+    {
+        SQLite::Statement stmt(db,
+            "INSERT INTO conversations (participantA, participantB) VALUES (?, ?)");
+        stmt.bind(1, static_cast<int64_t>(a));
+        stmt.bind(2, static_cast<int64_t>(b));
+        stmt.exec();
+        return static_cast<ConversationId>(db.getLastInsertRowid());
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("createConversation failed: ") + e.what());
+    }
+}
+
+std::optional<ConversationRecord> DatabaseManager::findConversation(UserId userA, UserId userB)
+{
+    UserId a = std::min(userA, userB);
+    UserId b = std::max(userA, userB);
+    try
+    {
+        SQLite::Statement stmt(db,
+            "SELECT id, participantA, participantB, createdAt "
+            "FROM conversations WHERE participantA = ? AND participantB = ?");
+        stmt.bind(1, static_cast<int64_t>(a));
+        stmt.bind(2, static_cast<int64_t>(b));
+        if (stmt.executeStep())
+        {
+            ConversationRecord rec;
+            rec.id = stmt.getColumn(0).getInt64();
+            rec.participantA = stmt.getColumn(1).getInt64();
+            rec.participantB = stmt.getColumn(2).getInt64();
+            rec.createdAt = stmt.getColumn(3).getString();
+            return rec;
+        }
+        return std::nullopt;
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("findConversation failed: ") + e.what());
+    }
+}
+
+std::optional<ConversationRecord> DatabaseManager::getConversationById(ConversationId id)
+{
+    try
+    {
+        SQLite::Statement stmt(db,
+            "SELECT id, participantA, participantB, createdAt "
+            "FROM conversations WHERE id = ?");
+        stmt.bind(1, static_cast<int64_t>(id));
+        if (stmt.executeStep())
+        {
+            ConversationRecord rec;
+            rec.id = stmt.getColumn(0).getInt64();
+            rec.participantA = stmt.getColumn(1).getInt64();
+            rec.participantB = stmt.getColumn(2).getInt64();
+            rec.createdAt = stmt.getColumn(3).getString();
+            return rec;
+        }
+        return std::nullopt;
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("getConversationById failed: ") + e.what());
+    }
+}
+
+std::vector<ConversationRecord> DatabaseManager::listConversationsForUser(UserId userId)
+{
+    std::vector<ConversationRecord> result;
+    try
+    {
+        SQLite::Statement stmt(db,
+            "SELECT id, participantA, participantB, createdAt "
+            "FROM conversations WHERE participantA = ? OR participantB = ? "
+            "ORDER BY createdAt DESC");
+        stmt.bind(1, static_cast<int64_t>(userId));
+        stmt.bind(2, static_cast<int64_t>(userId));
+        while (stmt.executeStep())
+        {
+            ConversationRecord rec;
+            rec.id = stmt.getColumn(0).getInt64();
+            rec.participantA = stmt.getColumn(1).getInt64();
+            rec.participantB = stmt.getColumn(2).getInt64();
+            rec.createdAt = stmt.getColumn(3).getString();
+            result.push_back(rec);
+        }
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("listConversationsForUser failed: ") + e.what());
+    }
+    return result;
+}
+
+MessageId DatabaseManager::createMessage(ConversationId conversationId, UserId senderId, const std::string &content)
+{
+    try
+    {
+        SQLite::Statement stmt(db,
+            "INSERT INTO messages (conversationId, senderId, content) VALUES (?, ?, ?)");
+        stmt.bind(1, static_cast<int64_t>(conversationId));
+        stmt.bind(2, static_cast<int64_t>(senderId));
+        stmt.bind(3, content);
+        stmt.exec();
+        return static_cast<MessageId>(db.getLastInsertRowid());
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("createMessage failed: ") + e.what());
+    }
+}
+
+std::vector<MessageRecord> DatabaseManager::listMessagesForConversation(ConversationId conversationId)
+{
+    std::vector<MessageRecord> result;
+    try
+    {
+        SQLite::Statement stmt(db,
+            "SELECT id, conversationId, senderId, content, createdAt "
+            "FROM messages WHERE conversationId = ? ORDER BY createdAt ASC");
+        stmt.bind(1, static_cast<int64_t>(conversationId));
+        while (stmt.executeStep())
+        {
+            MessageRecord rec;
+            rec.id = stmt.getColumn(0).getInt64();
+            rec.conversationId = stmt.getColumn(1).getInt64();
+            rec.senderId = stmt.getColumn(2).getInt64();
+            rec.content = stmt.getColumn(3).getString();
+            rec.createdAt = stmt.getColumn(4).getString();
+            result.push_back(rec);
+        }
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("listMessagesForConversation failed: ") + e.what());
+    }
+    return result;
+}
+
+std::optional<MessageRecord> DatabaseManager::getLastMessage(ConversationId conversationId)
+{
+    try
+    {
+        SQLite::Statement stmt(db,
+            "SELECT id, conversationId, senderId, content, createdAt "
+            "FROM messages WHERE conversationId = ? ORDER BY createdAt DESC LIMIT 1");
+        stmt.bind(1, static_cast<int64_t>(conversationId));
+        if (stmt.executeStep())
+        {
+            MessageRecord rec;
+            rec.id = stmt.getColumn(0).getInt64();
+            rec.conversationId = stmt.getColumn(1).getInt64();
+            rec.senderId = stmt.getColumn(2).getInt64();
+            rec.content = stmt.getColumn(3).getString();
+            rec.createdAt = stmt.getColumn(4).getString();
+            return rec;
+        }
+        return std::nullopt;
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("getLastMessage failed: ") + e.what());
     }
 }

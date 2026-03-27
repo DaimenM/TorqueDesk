@@ -15,6 +15,7 @@
 #include "../engine/CustomerService.h"
 #include "../engine/MechanicService.h"
 #include "../engine/AuthService.h"
+#include "../engine/ChatService.h"
 #include "ServiceContext.h"
 
 namespace net = boost::asio;
@@ -48,6 +49,7 @@ private:
     CustomerService        customerService_;
     MechanicService        mechanicService_;
     AuthService            authService_;
+    ChatService            chatService_;
 
     // --- Service context passed to every session ---
     ServiceContext ctx_;

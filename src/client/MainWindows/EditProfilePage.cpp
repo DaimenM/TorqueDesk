@@ -252,12 +252,15 @@ void EditProfilePage::onLoadReply()
 
     setFormEnabled(true);
 
-    if (reply->error() != QNetworkReply::NoError) {
-        showError(tr("Failed to load profile. Please try again."));
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
+
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        showError(extractErrorMessage(body, tr("Failed to load profile. Please try again.")));
         return;
     }
 
-    const QJsonObject p = QJsonDocument::fromJson(reply->readAll()).object();
+    const QJsonObject p = QJsonDocument::fromJson(body).object();
     qDebug() << "User load reply:" << p;
 
     const QString fullName = p["fullName"].toString().trimmed();
@@ -291,7 +294,10 @@ void EditProfilePage::onMechanicLoadReply()
     const QByteArray body = reply->readAll();
     qDebug() << "Mechanic load reply — status:" << status << "body:" << body;
 
-    if (reply->error() != QNetworkReply::NoError) return;
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        showError(extractErrorMessage(body, tr("Failed to load mechanic details.")));
+        return;
+    }
 
     const QJsonObject m = QJsonDocument::fromJson(body).object();
 
@@ -315,9 +321,15 @@ void EditProfilePage::onVehicleLoadReply()
     if (!reply) return;
     reply->deleteLater();
 
-    if (reply->error() != QNetworkReply::NoError) return;
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
 
-    const QJsonArray vehicles = QJsonDocument::fromJson(reply->readAll()).array();
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        showError(extractErrorMessage(body, tr("Failed to load vehicle details.")));
+        return;
+    }
+
+    const QJsonArray vehicles = QJsonDocument::fromJson(body).array();
     qDebug() << "Vehicle load reply:" << vehicles;
     if (vehicles.isEmpty()) return;
 
@@ -349,6 +361,15 @@ void EditProfilePage::onSaveClicked()
         showError(tr("No authenticated user available."));
         return;
     }
+
+    m_pendingSaveReplies = 1;
+    if (m_role == "mechanic") {
+        ++m_pendingSaveReplies;
+    } else if (m_role == "customer") {
+        ++m_pendingSaveReplies;
+    }
+    m_saveHadError = false;
+    m_saveInProgress = true;
 
     setFormEnabled(false);
 
@@ -412,21 +433,16 @@ void EditProfilePage::onSaveReply()
     if (!reply) return;
     reply->deleteLater();
 
-    setFormEnabled(true);
-
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
     qDebug() << "User save response — status:" << status << "body:" << body;
 
-    if (reply->error() != QNetworkReply::NoError) {
-        const QJsonObject err = QJsonDocument::fromJson(body).object();
-        showError(err["message"].toString(tr("Failed to save. Please try again.")));
-        return;
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        m_saveHadError = true;
+        showError(extractErrorMessage(body, tr("Failed to save. Please try again.")));
     }
 
-    m_statusLabel->setText(tr("Profile saved successfully."));
-    m_statusLabel->setVisible(true);
-    emit saveSucceeded();
+    finalizeSaveReply();
 }
 
 void EditProfilePage::onMechanicSaveReply()
@@ -439,10 +455,12 @@ void EditProfilePage::onMechanicSaveReply()
     const QByteArray body = reply->readAll();
     qDebug() << "Mechanic save response — status:" << status << "body:" << body;
 
-    if (reply->error() != QNetworkReply::NoError) {
-        const QJsonObject err = QJsonDocument::fromJson(body).object();
-        showError(err["error"].toString(tr("Failed to save mechanic details.")));
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        m_saveHadError = true;
+        showError(extractErrorMessage(body, tr("Failed to save mechanic details.")));
     }
+
+    finalizeSaveReply();
 }
 
 void EditProfilePage::onVehicleSaveReply()
@@ -455,8 +473,10 @@ void EditProfilePage::onVehicleSaveReply()
     const QByteArray body = reply->readAll();
     qDebug() << "Vehicle save response — status:" << status << "body:" << body;
 
-    if (reply->error() != QNetworkReply::NoError) {
-        showError(tr("Profile saved, but vehicle update failed."));
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        m_saveHadError = true;
+        showError(extractErrorMessage(body, tr("Profile saved, but vehicle update failed.")));
+        finalizeSaveReply();
         return;
     }
 
@@ -465,6 +485,8 @@ void EditProfilePage::onVehicleSaveReply()
     const int newId = v["vehicleId"].toInt();
     if (newId > 0)
         m_vehicleId = QString::number(newId);
+
+    finalizeSaveReply();
 }
 
 // ── private helpers ───────────────────────────────────────────────────────
@@ -495,4 +517,55 @@ void EditProfilePage::showError(const QString &message)
         m_errorLabel->setText(message);
         m_errorLabel->setVisible(true);
     }
+}
+
+void EditProfilePage::finalizeSaveReply()
+{
+    if (!m_saveInProgress) {
+        return;
+    }
+
+    if (m_pendingSaveReplies > 0) {
+        --m_pendingSaveReplies;
+    }
+    if (m_pendingSaveReplies > 0) {
+        return;
+    }
+
+    m_saveInProgress = false;
+    setFormEnabled(true);
+
+    if (m_saveHadError) {
+        m_statusLabel->setVisible(false);
+        return;
+    }
+
+    m_statusLabel->setText(tr("Profile saved successfully."));
+    m_statusLabel->setVisible(true);
+    emit saveSucceeded();
+}
+
+QString EditProfilePage::extractErrorMessage(const QByteArray &body, const QString &fallback) const
+{
+    if (body.isEmpty()) {
+        return fallback;
+    }
+
+    const QJsonDocument doc = QJsonDocument::fromJson(body);
+    if (doc.isObject()) {
+        const QJsonObject obj = doc.object();
+        const QString message = obj.value("error").toString(
+            obj.value("message").toString(
+                obj.value("detail").toString()));
+        if (!message.trimmed().isEmpty()) {
+            return message;
+        }
+    }
+
+    const QString plain = QString::fromUtf8(body).trimmed();
+    if (!plain.isEmpty() && !plain.startsWith('<')) {
+        return plain;
+    }
+
+    return fallback;
 }

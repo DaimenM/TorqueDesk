@@ -17,6 +17,8 @@ using AppointmentId = int64_t; ///< unique appointment identifier
 using JobId = int64_t;         ///< unique job identifier
 using JobNoteId = int64_t;     ///< unique job note identifier
 using ReviewId = int64_t;      ///< unique review identifier
+using ConversationId = int64_t; ///< unique conversation identifier
+using MessageId = int64_t;      ///< unique chat message identifier
 using SubscriptionId = int64_t; ///< real-time subscription handle
 using SessionId = int64_t;      ///< login session handle
 

@@ -198,6 +198,23 @@ public:
     /// @brief Delete a review by ID.
     bool deleteReview(ReviewId reviewId);
 
+    // -- Conversations & Messages --
+
+    /// @brief Create a new conversation between two users.
+    ConversationId createConversation(UserId participantA, UserId participantB);
+    /// @brief Find existing conversation between two users, if any.
+    std::optional<ConversationRecord> findConversation(UserId userA, UserId userB);
+    /// @brief Get a conversation by ID.
+    std::optional<ConversationRecord> getConversationById(ConversationId id);
+    /// @brief List all conversations a user participates in, newest first.
+    std::vector<ConversationRecord> listConversationsForUser(UserId userId);
+    /// @brief Insert a new message into a conversation.
+    MessageId createMessage(ConversationId conversationId, UserId senderId, const std::string &content);
+    /// @brief List all messages in a conversation, ordered chronologically.
+    std::vector<MessageRecord> listMessagesForConversation(ConversationId conversationId);
+    /// @brief Get the most recent message in a conversation.
+    std::optional<MessageRecord> getLastMessage(ConversationId conversationId);
+
 private:
     /// @brief Verify the DB connection is open before operations.
     bool ensureConnected() const;

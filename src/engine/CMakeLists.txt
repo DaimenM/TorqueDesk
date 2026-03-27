@@ -22,6 +22,8 @@ add_library(TorqueEngine STATIC
     ProfitabilityEngine.h
     AuthService.cpp
     AuthService.h
+    ChatService.cpp
+    ChatService.h
     DefaultCustomerValidator.h
     DTOSerialization.h
     "Records.h"

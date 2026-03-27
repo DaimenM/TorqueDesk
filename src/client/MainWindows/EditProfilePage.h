@@ -42,6 +42,8 @@ private:
     void buildUI();
     void setFormEnabled(bool enabled);
     void showError(const QString &message);
+    void finalizeSaveReply();
+    QString extractErrorMessage(const QByteArray &body, const QString &fallback) const;
 
     TorqueNetworkManager *m_network = nullptr;
     UserId  m_userId     = -1;
@@ -74,4 +76,8 @@ private:
     QLabel      *m_statusLabel = nullptr;
     QPushButton *m_saveButton  = nullptr;
     QPushButton *m_backButton  = nullptr;
+
+    int  m_pendingSaveReplies = 0;
+    bool m_saveHadError       = false;
+    bool m_saveInProgress     = false;
 };

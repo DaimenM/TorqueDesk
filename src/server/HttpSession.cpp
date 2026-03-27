@@ -15,6 +15,7 @@
 #include "endpoints/Reviews.h"
 #include "endpoints/Symptoms.h"
 #include "endpoints/Vehicles.h"
+#include "endpoints/Messages.h"
 
 #include <boost/asio/use_awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
@@ -48,6 +49,7 @@ void HttpSession::register_handlers()
     handlers_["reviews"] = std::make_unique<ReviewsHandler>();
     handlers_["symptoms"] = std::make_unique<SymptomsHandler>();
     handlers_["vehicles"] = std::make_unique<VehiclesHandler>();
+    handlers_["messages"] = std::make_unique<MessagesHandler>();
 }
 
 // ---------------------------------------------------------------------------

@@ -14,6 +14,7 @@ class ProfilePage;
 class MechanicDashboardPage;
 class TorqueNetworkManager;
 class AuthService;
+class ChatService;
 
 class MainWindow : public QMainWindow
 {
@@ -36,6 +37,7 @@ private:
 
     TorqueNetworkManager *networkManager  = nullptr;
     AuthService          *authService     = nullptr;
+    ChatService          *chatService     = nullptr;
     UserId    currentUserId_   = -1;
     UserRole  currentUserRole_ = UserRole::CUSTOMER;
 

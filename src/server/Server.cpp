@@ -18,7 +18,8 @@ Server::Server(net::io_context &io_context, short port)
     , customerService_(&db_, ratingEngine_, profitabilityEngine_, validator_)
     , mechanicService_(db_)
     , authService_(db_)
-    , ctx_{ db_, customerService_, mechanicService_, authService_ }
+    , chatService_(&db_)
+    , ctx_{ db_, customerService_, mechanicService_, authService_, chatService_ }
 {
     // Build the acceptor, bind, and listen – all before spawning the coroutine
     tcp::acceptor acceptor(io_context, {tcp::v4(), static_cast<net::ip::port_type>(port)});

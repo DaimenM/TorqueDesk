@@ -3,9 +3,7 @@
 //
 
 #include "MessagesPage.h"
-
-
-#include "../api/TorqueNetworkManager.h"
+#include "../services/ChatService.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -16,18 +14,24 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStackedWidget>
-#include <QNetworkReply>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QFont>
 #include <QFrame>
 #include <QScrollBar>
 
-MessagesPage::MessagesPage(TorqueNetworkManager *network, QWidget *parent)
-    : QWidget(parent), m_network(network)
+MessagesPage::MessagesPage(ChatService *chatService, QWidget *parent)
+    : QWidget(parent), m_chatService(chatService)
 {
     buildUI();
+
+    // Connect to ChatService signals
+    connect(m_chatService, &ChatService::conversationsLoaded,
+            this, &MessagesPage::onConversationsLoaded);
+    connect(m_chatService, &ChatService::threadLoaded,
+            this, &MessagesPage::onThreadLoaded);
+    connect(m_chatService, &ChatService::messageSent,
+            this, &MessagesPage::onMessageSent);
 }
 
 MessagesPage::~MessagesPage() = default;
@@ -142,41 +146,27 @@ void MessagesPage::buildUI(){
 void MessagesPage::loadConversations(){
     m_conversationList->clear();
     setThreadVisible(false);
-
-    QNetworkReply * reply = m_network -> get("/messages");
-    connect (reply, &QNetworkReply::finished, this, &MessagesPage::onConversationsReply);
+    m_chatService->loadConversations();
 }
 
 void MessagesPage::onConversationSelected(QListWidgetItem *item){
     if (!item) return;
     const QString id = item->data(Qt::UserRole).toString();
-    loadThread(id);
+    m_activeConversationId = id;
+    clearThread();
+    m_chatService->loadThread(id);
 }
 
 void MessagesPage::onSendClicked(){
     const QString text = m_messageInput->text().trimmed();
     if (text.isEmpty() || m_activeConversationId.isEmpty()) return;
 
-    QJsonObject body;
-    body ["content"] = text;
-    const QByteArray payload = QJsonDocument(body).toJson(QJsonDocument::Compact);
-
-    QNetworkReply *reply = m_network -> post("/messages/" + m_activeConversationId, payload);
-    connect(reply, &QNetworkReply::finished, this, &MessagesPage::onSendReply);
-
     m_messageInput -> clear();
     m_sendButton -> setEnabled(false);
+    m_chatService->sendMessage(m_activeConversationId, text);
 }
 
-void MessagesPage::onConversationsReply(){
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
-    if (reply->error() != QNetworkReply::NoError) return;
-
-    const QJsonArray conversations = QJsonDocument::fromJson(reply -> readAll()).array();
-
+void MessagesPage::onConversationsLoaded(const QJsonArray &conversations){
     m_conversationList -> clear();
     for (const QJsonValue &val : conversations){
         const QJsonObject obj = val.toObject();
@@ -191,14 +181,7 @@ void MessagesPage::onConversationsReply(){
     }
 }
 
-void MessagesPage::onThreadReply(){
-    auto *reply = qobject_cast <QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
-    if (reply-> error() != QNetworkReply::NoError) return;
-
-    const QJsonObject thread = QJsonDocument::fromJson(reply -> readAll()).object();
+void MessagesPage::onThreadLoaded(const QJsonObject &thread){
     m_chatTitleLabel->setText(thread["participantsName"].toString(tr("Conversation")));
     clearThread();
 
@@ -217,30 +200,13 @@ void MessagesPage::onThreadReply(){
     setThreadVisible(true);
 }
 
-void MessagesPage::onSendReply()
+void MessagesPage::onMessageSent()
 {
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
     m_sendButton->setEnabled(true);
-
-    if (reply->error() != QNetworkReply::NoError) return;
-
     // Reload the thread to show the sent message
-    loadThread(m_activeConversationId);
+    m_chatService->loadThread(m_activeConversationId);
 }
 
-
-void MessagesPage::loadThread(const QString &conversationId)
-{
-    m_activeConversationId = conversationId;
-    clearThread();
-
-    QNetworkReply *reply = m_network->get("/messages/" + conversationId);
-    connect(reply, &QNetworkReply::finished,
-            this, &MessagesPage::onThreadReply);
-}
 
 void MessagesPage::appendBubble(const QString &sender,
                                 const QString &body,
