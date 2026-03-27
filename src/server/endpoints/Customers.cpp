@@ -216,7 +216,7 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
         std::string displayName = body.value("displayName", "");
         std::string shopName = body["shopName"].get<std::string>();
         std::vector<std::string> specialties = body.value("specialties", std::vector<std::string>());
-        std::string hourlyRate = body["hourlyRate"].get<std::string>();
+        std::double_t hourlyRate = body["hourlyRate"].get<std::double_t>();
         co_await net::co_spawn(
             pool,
             [&ctx, userId = res.user->userId, displayName, shopName, specialties, hourlyRate]() -> net::awaitable<void>
@@ -227,7 +227,7 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
                     mc.displayName = displayName;
                     mc.shopName = shopName;
                     mc.specialties = specialties;
-                    mc.hourlyRate = std::stod(hourlyRate);
+                    mc.hourlyRate = hourlyRate;
                     ctx.mechanicService.createMechanicProfile(userId, mc);
                 }
                 catch (...)
