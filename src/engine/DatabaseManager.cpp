@@ -330,20 +330,6 @@ UserId DatabaseManager::createUser(const UserRecord &user)
     }
 }
 
-UserId DatabaseManager::createUser(const std::string &name,
-                                   const std::string &email,
-                                   const std::string &passwordHash,
-                                   UserRole role)
-{
-    UserRecord rec{};
-    rec.name = name;
-    rec.email = email;
-    rec.passwordHash = passwordHash;
-    rec.role = role;
-    rec.createdAt = nowISO();
-    return createUser(rec);
-}
-
 std::optional<UserRecord> DatabaseManager::getUserRecordById(UserId id)
 {
     try
@@ -1610,18 +1596,6 @@ bool DatabaseManager::deleteReview(ReviewId reviewId)
                            "DELETE FROM reviews WHERE id=?");
     stmt.bind(1, static_cast<int64_t>(reviewId));
     return stmt.exec() > 0;
-}
-
-// ==================== Convenience wrappers ====================
-
-bool DatabaseManager::addUser(const std::string &name, const std::string &email, const std::string &password)
-{
-    return createUser(name, email, password, UserRole::CUSTOMER) != -1;
-}
-
-bool DatabaseManager::addMechanic(const std::string &name, const std::string &email, const std::string &password)
-{
-    return createUser(name, email, password, UserRole::MECHANIC) != -1;
 }
 
 // DEPRECATED: plaintext comparison – use AuthService::loginUser() instead.

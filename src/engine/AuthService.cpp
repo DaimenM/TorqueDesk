@@ -41,13 +41,13 @@ AuthenticatedUser AuthService::registerUser(const std::string &fullName,
                                              UserRole role)
 {
     if (fullName.empty())
-        throw std::invalid_argument("registerUser: name is required");
+        throw std::invalid_argument("Name is required");
     if (email.empty())
-        throw std::invalid_argument("registerUser: email is required");
+        throw std::invalid_argument("Email is required");
     if (plaintextPassword.size() < 8)
-        throw std::invalid_argument("registerUser: password must be at least 8 characters");
+        throw std::invalid_argument("Password must be at least 8 characters");
     if (db_.emailExists(email))
-        throw std::invalid_argument("registerUser: email already registered");
+        throw std::invalid_argument("Email is already registered");
 
     std::string hash = hashPassword(plaintextPassword);
 

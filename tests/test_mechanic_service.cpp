@@ -63,7 +63,13 @@ protected:
                                    const std::string &name = "TestCustomer",
                                    const std::string &email = "cust@test.com")
   {
-    return db.createUser(name, email, "pw", UserRole::CUSTOMER);
+    UserRecord uc;
+    uc.name = name;
+    uc.email = email;
+    uc.passwordHash = "pw";
+    uc.role = UserRole::CUSTOMER;
+    return db.createUser(uc);
+
   }
 
   /**
@@ -77,7 +83,12 @@ protected:
                                        const std::string &name = "TestMechanic",
                                        const std::string &email = "mech@test.com")
   {
-    return db.createUser(name, email, "pw", UserRole::MECHANIC);
+    UserRecord uc;
+    uc.name = name;
+    uc.email = email;
+    uc.passwordHash = "pw";
+    uc.role = UserRole::MECHANIC;
+    return db.createUser(uc); 
   }
 
   /**

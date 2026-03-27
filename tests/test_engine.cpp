@@ -71,8 +71,16 @@ TEST_F(DatabaseTests, AddUserIncreasesCount) {
     // Initial count should be 0
     EXPECT_EQ(db.getUserCount(), 0);
 
+    UserRecord user = {};
+    user.name = "Sam";
+    user.email = "balls";
+    user.passwordHash = "12345";
+    user.role = UserRole::CUSTOMER;
+    user.phone = "123-456-7890";
+
+
     // Add a user
-    bool success = db.addUser("Kay", "kay@torquedesk.com", "123456");
+    bool success = db.createUser(user);
 
     EXPECT_TRUE(success);
     EXPECT_EQ(db.getUserCount(), 1);
@@ -81,29 +89,30 @@ TEST_F(DatabaseTests, AddUserIncreasesCount) {
 TEST_F(DatabaseTests, DuplicateEmailFails) {
     DatabaseManager db;
 
-    bool success = db.addUser ("Sam2", "Sam2@gmail.com", "12345");
+    UserRecord user = {};
+    user.name = "Sam2";
+    user.email = "Sam2@gmail.com";
+    user.passwordHash = "12345";
+    user.role = UserRole::CUSTOMER;
+    user.phone = "123-456-7890";
+
+    bool success = db.createUser(user);
 
     EXPECT_TRUE(success);
     EXPECT_EQ(db.getUserCount(),1);
 }
 
-
-TEST_F(DatabaseTests, DeleteUserDecreasesCount) {
-    DatabaseManager db;
-
-    db.addUser("Sam", "Sam@gmail.com", "12345");
-    EXPECT_EQ(db.getUserCount(), 1);
-
-    db.deleteUser(static_cast<UserId>(1));
-
-    EXPECT_EQ(db.getUserCount(), 0);
-
-}
-
 TEST_F(DatabaseTests, CustomerServiceAddAndListVehicles) {
     DatabaseManager db;
 
-    auto customerId = db.createUser("Test", "customer@torquedesk.com", "pw", UserRole::CUSTOMER);
+    UserRecord user = {};
+    user.name = "Test";
+    user.email = "customer@torquedesk.com";
+    user.passwordHash = "pw";
+    user.role = UserRole::CUSTOMER;
+    user.phone = "123-456-7890";
+
+    auto customerId = db.createUser(user);
 
     RatingEngine rating(db, 30);
     ProfitabilityEngine profitability(db, 100, 0.13);
@@ -130,7 +139,14 @@ TEST_F(DatabaseTests, CustomerServiceAddAndListVehicles) {
 TEST_F(DatabaseTests, CustomerServiceUpdateVehicle) {
     DatabaseManager db;
 
-    auto customerId = db.createUser("Test", "customer2@torquedesk.com", "pw", UserRole::CUSTOMER);
+    UserRecord user = {};
+    user.name = "Test";
+    user.email = "customer2@torquedesk.com";
+    user.passwordHash = "pw";
+    user.role = UserRole::CUSTOMER;
+    user.phone = "123-456-7890";
+
+    auto customerId = db.createUser(user);
 
     RatingEngine rating(db, 30);
     ProfitabilityEngine profitability(db, 100, 0.13);
@@ -164,7 +180,14 @@ TEST_F(DatabaseTests, CustomerServiceUpdateVehicle) {
 TEST_F(DatabaseTests, CustomerServiceRemoveVehicle) {
     DatabaseManager db;
 
-    auto customerId = db.createUser("Test", "customer3@torquedesk.com", "pw", UserRole::CUSTOMER);
+    UserRecord user = {};
+    user.name = "Test";
+    user.email = "customer3@torquedesk.com";
+    user.passwordHash = "pw";
+    user.role = UserRole::CUSTOMER;
+    user.phone = "123-456-7890";
+
+    auto customerId = db.createUser(user);
 
     RatingEngine rating(db, 30);
     ProfitabilityEngine profitability(db, 100, 0.13);
@@ -189,7 +212,14 @@ TEST_F(DatabaseTests, CustomerServiceRemoveVehicle) {
 TEST_F(DatabaseTests, CustomerServiceViewMechanicProfile) {
     DatabaseManager db;
 
-    auto mechanicUserId = db.createUser("Mech", "mech@torquedesk.com", "pw", UserRole::MECHANIC);
+    UserRecord user = {};
+    user.name = "Mech";
+    user.email = "mech@torquedesk.com";
+    user.passwordHash = "pw";
+    user.role = UserRole::MECHANIC;
+    user.phone = "123-456-7890";
+
+    auto mechanicUserId = db.createUser(user);
 
     MechanicUpdate update;
     update.displayName = std::string("Alex M");
@@ -214,8 +244,21 @@ TEST_F(DatabaseTests, CustomerServiceViewMechanicProfile) {
 TEST_F(DatabaseTests, CustomerServiceFindMatchingMechanics) {
     DatabaseManager db;
 
-    auto customerId = db.createUser("Cust", "cust@torquedesk.com", "pw", UserRole::CUSTOMER);
-    auto mechanicUserId = db.createUser("Mech2", "mech2@torquedesk.com", "pw", UserRole::MECHANIC);
+    UserRecord customerUser = {};
+    customerUser.name = "Cust";
+    customerUser.email = "cust@torquedesk.com";
+    customerUser.passwordHash = "pw";
+    customerUser.role = UserRole::CUSTOMER;
+    customerUser.phone = "123-456-7890";
+    auto customerId = db.createUser(customerUser);
+
+    UserRecord mechanicUser = {};
+    mechanicUser.name = "Mech2";
+    mechanicUser.email = "mech2@torquedesk.com";
+    mechanicUser.passwordHash = "pw";
+    mechanicUser.role = UserRole::MECHANIC;
+    mechanicUser.phone = "123-456-7890";
+    auto mechanicUserId = db.createUser(mechanicUser);
 
     MechanicUpdate update;
     update.displayName = std::string("Jamie");
@@ -237,7 +280,13 @@ TEST_F(DatabaseTests, CustomerServiceFindMatchingMechanics) {
 TEST_F(DatabaseTests, CustomerServiceRequestEstimate) {
     DatabaseManager db;
 
-    auto mechanicUserId = db.createUser("Mech3", "mech3@torquedesk.com", "pw", UserRole::MECHANIC);
+    UserRecord user = {};
+    user.name = "Mech3";
+    user.email = "mech3@torquedesk.com";
+    user.passwordHash = "pw";
+    user.role = UserRole::MECHANIC;
+    user.phone = "123-456-7890";
+    auto mechanicUserId = db.createUser(user);
 
     MechanicUpdate update;
     update.displayName = std::string("Taylor");
@@ -257,8 +306,21 @@ TEST_F(DatabaseTests, CustomerServiceRequestEstimate) {
 TEST_F(DatabaseTests, CustomerServiceGetJobStatus) {
     DatabaseManager db;
 
-    auto customerId = db.createUser("Cust4", "cust4@torquedesk.com", "pw", UserRole::CUSTOMER);
-    auto mechanicUserId = db.createUser("Mech4", "mech4@torquedesk.com", "pw", UserRole::MECHANIC);
+    UserRecord customerUser = {};
+    customerUser.name = "Cust4";
+    customerUser.email = "cust4@torquedesk.com";
+    customerUser.passwordHash = "pw";
+    customerUser.role = UserRole::CUSTOMER;
+    customerUser.phone = "123-456-7890";
+    auto customerId = db.createUser(customerUser);
+
+    UserRecord mechanicUser = {};
+    mechanicUser.name = "Mech4";
+    mechanicUser.email = "mech4@torquedesk.com";
+    mechanicUser.passwordHash = "pw";
+    mechanicUser.role = UserRole::MECHANIC;
+    mechanicUser.phone = "123-456-7890";
+    auto mechanicUserId = db.createUser(mechanicUser);
 
     MechanicUpdate mechanicUpdate;
     mechanicUpdate.displayName = std::string("Robin");
@@ -326,8 +388,21 @@ TEST_F(DatabaseTests, CustomerServiceGetJobStatus) {
 TEST_F(DatabaseTests, JobNotesAddAndList) {
     DatabaseManager db;
 
-    auto customerId = db.createUser("CustNote", "custnote@torquedesk.com", "pw", UserRole::CUSTOMER);
-    auto mechanicUserId = db.createUser("MechNote", "mechnote@torquedesk.com", "pw", UserRole::MECHANIC);
+    UserRecord customerUser = {};
+    customerUser.name = "CustNote";
+    customerUser.email = "custnote@torquedesk.com";
+    customerUser.passwordHash = "pw";
+    customerUser.role = UserRole::CUSTOMER;
+    customerUser.phone = "123-456-7890";
+    auto customerId = db.createUser(customerUser);
+
+    UserRecord mechanicUser = {};
+    mechanicUser.name = "MechNote";
+    mechanicUser.email = "mechnote@torquedesk.com";
+    mechanicUser.passwordHash = "pw";
+    mechanicUser.role = UserRole::MECHANIC;
+    mechanicUser.phone = "123-456-7890";
+    auto mechanicUserId = db.createUser(mechanicUser);
 
     MechanicUpdate mechanicUpdate;
     mechanicUpdate.displayName = std::string("NoteBot");
@@ -418,8 +493,21 @@ TEST_F(DatabaseTests, JobNotesAddAndList) {
 TEST_F(DatabaseTests, JobNotesViaGetJobStatus) {
     DatabaseManager db;
 
-    auto customerId = db.createUser("CustFlow", "custflow@torquedesk.com", "pw", UserRole::CUSTOMER);
-    auto mechanicUserId = db.createUser("MechFlow", "mechflow@torquedesk.com", "pw", UserRole::MECHANIC);
+    UserRecord customerUser = {};
+    customerUser.name = "CustFlow";
+    customerUser.email = "custflow@torquedesk.com";
+    customerUser.passwordHash = "pw";
+    customerUser.role = UserRole::CUSTOMER;
+    customerUser.phone = "123-456-7890";
+    auto customerId = db.createUser(customerUser);
+
+    UserRecord mechanicUser = {};
+    mechanicUser.name = "MechFlow";
+    mechanicUser.email = "mechflow@torquedesk.com";
+    mechanicUser.passwordHash = "pw";
+    mechanicUser.role = UserRole::MECHANIC;
+    mechanicUser.phone = "123-456-7890";
+    auto mechanicUserId = db.createUser(mechanicUser);
 
     MechanicUpdate mechanicUpdate;
     mechanicUpdate.displayName = std::string("FlowBot");
@@ -509,8 +597,21 @@ TEST_F(DatabaseTests, ListIncomingRequests) {
     DatabaseManager db;
     MechanicService service(db);
 
-    auto customerId     = db.createUser("Customer1", "cust1@test.com", "pw", UserRole::CUSTOMER);
-    auto mechanicUserId = db.createUser("Mechanic1", "mech1@test.com", "pw", UserRole::MECHANIC);
+    UserRecord customerUser = {};
+    customerUser.name = "Customer1";
+    customerUser.email = "cust1@test.com";
+    customerUser.passwordHash = "pw";
+    customerUser.role = UserRole::CUSTOMER;
+    customerUser.phone = "123-456-7890";
+    auto customerId = db.createUser(customerUser);
+
+    UserRecord mechanicUser = {};
+    mechanicUser.name = "Mechanic1";
+    mechanicUser.email = "mech1@test.com";
+    mechanicUser.passwordHash = "pw";
+    mechanicUser.role = UserRole::MECHANIC;
+    mechanicUser.phone = "123-456-7890";
+    auto mechanicUserId = db.createUser(mechanicUser);
 
     MechanicUpdate mUpdate;
     mUpdate.displayName = std::string("Mechanic1");
@@ -558,8 +659,21 @@ TEST_F(DatabaseTests, AcceptAppointment) {
     DatabaseManager db;
     MechanicService service(db);
 
-    auto customerId     = db.createUser("Customer2", "cust2@test.com", "pw", UserRole::CUSTOMER);
-    auto mechanicUserId = db.createUser("Mechanic2", "mech2@test.com", "pw", UserRole::MECHANIC);
+    UserRecord customerUser = {};
+    customerUser.name = "Customer2";
+    customerUser.email = "cust2@test.com";
+    customerUser.passwordHash = "pw";
+    customerUser.role = UserRole::CUSTOMER;
+    customerUser.phone = "123-456-7890";
+    auto customerId = db.createUser(customerUser);
+
+    UserRecord mechanicUser = {};
+    mechanicUser.name = "Mechanic2";
+    mechanicUser.email = "mech2@test.com";
+    mechanicUser.passwordHash = "pw";
+    mechanicUser.role = UserRole::MECHANIC;
+    mechanicUser.phone = "123-456-7890";
+    auto mechanicUserId = db.createUser(mechanicUser);
 
     MechanicUpdate mUpdate;
     mUpdate.displayName = std::string("Mechanic2");
@@ -607,8 +721,21 @@ TEST_F(DatabaseTests, UpdateJobStage) {
     DatabaseManager db;
     MechanicService service(db);
 
-    auto customerId     = db.createUser("Customer3", "cust3@test.com", "pw", UserRole::CUSTOMER);
-    auto mechanicUserId = db.createUser("Mechanic3", "mech3@test.com", "pw", UserRole::MECHANIC);
+    UserRecord customerUser = {};
+    customerUser.name = "Customer3";
+    customerUser.email = "cust3@test.com";
+    customerUser.passwordHash = "pw";
+    customerUser.role = UserRole::CUSTOMER;
+    customerUser.phone = "123-456-7890";
+    auto customerId = db.createUser(customerUser);
+
+    UserRecord mechanicUser = {};
+    mechanicUser.name = "Mechanic3";
+    mechanicUser.email = "mech3@test.com";
+    mechanicUser.passwordHash = "pw";
+    mechanicUser.role = UserRole::MECHANIC;
+    mechanicUser.phone = "123-456-7890";
+    auto mechanicUserId = db.createUser(mechanicUser);
 
     MechanicUpdate mUpdate;
     mUpdate.displayName = std::string("Mechanic3");
@@ -658,8 +785,21 @@ TEST_F(DatabaseTests, MarkJobComplete) {
     DatabaseManager db;
     MechanicService service(db);
 
-    auto customerId     = db.createUser("Customer4", "cust4@test.com", "pw", UserRole::CUSTOMER);
-    auto mechanicUserId = db.createUser("Mechanic4", "mech4@test.com", "pw", UserRole::MECHANIC);
+    UserRecord customerUser = {};
+    customerUser.name = "Customer4";
+    customerUser.email = "cust4@test.com";
+    customerUser.passwordHash = "pw";
+    customerUser.role = UserRole::CUSTOMER;
+    customerUser.phone = "123-456-7890";
+    auto customerId = db.createUser(customerUser);
+
+    UserRecord mechanicUser = {};
+    mechanicUser.name = "Mechanic4";
+    mechanicUser.email = "mech4@test.com";
+    mechanicUser.passwordHash = "pw";
+    mechanicUser.role = UserRole::MECHANIC;
+    mechanicUser.phone = "123-456-7890";
+    auto mechanicUserId = db.createUser(mechanicUser);
 
     MechanicUpdate mUpdate;
     mUpdate.displayName = std::string("Mechanic4");

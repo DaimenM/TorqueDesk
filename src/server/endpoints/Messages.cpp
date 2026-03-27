@@ -94,15 +94,19 @@ MessagesHandler::startConversation(UserId userId,
                                    ServiceContext &ctx, net::thread_pool &pool)
 {
   json body;
+  bool parseOk = true;
   try
   {
     body = json::parse(req.body());
   }
   catch (...)
   {
+    parseOk = false;
+  }
+
+  if (!parseOk)
     co_return http_utils::make_error(http::status::bad_request,
                                      "Invalid JSON body", ver, ka);
-  }
 
   ConversationCreate create;
   try
@@ -191,15 +195,19 @@ MessagesHandler::sendMessage(ConversationId convId, UserId userId,
                              ServiceContext &ctx, net::thread_pool &pool)
 {
   json body;
+  bool parseOk = true;
   try
   {
     body = json::parse(req.body());
   }
   catch (...)
   {
+    parseOk = false;
+  }
+
+  if (!parseOk)
     co_return http_utils::make_error(http::status::bad_request,
                                      "Invalid JSON body", ver, ka);
-  }
 
   MessageCreate msg;
   try

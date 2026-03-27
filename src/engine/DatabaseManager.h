@@ -58,10 +58,6 @@ public:
 
     // ---------------- Convenience wrappers ----------------
 
-    /// @brief Quick-add a customer user (name, email, password).
-    bool addUser(const std::string &name, const std::string &email, const std::string &password);
-    /// @brief Quick-add a mechanic user (name, email, password).
-    bool addMechanic(const std::string &name, const std::string &email, const std::string &password);
     /// @brief Count total users in the DB.
     int getUserCount();
     /// @brief Verify login credentials (plaintext comparison — legacy).
@@ -85,12 +81,6 @@ public:
     bool updatePasswordHash(UserId userId, const std::string &newHash);
     /// @brief Delete a user by ID.
     bool deleteUser(UserId userId);
-
-    /// @brief Insert a new user with explicit fields (convenience overload).
-    UserId createUser(const std::string &name,
-                      const std::string &email,
-                      const std::string &passwordHash,
-                      UserRole role);
 
     /// @brief Get a user record by primary key.
     std::optional<UserRecord> getUserRecordById(UserId id);

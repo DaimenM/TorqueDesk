@@ -210,16 +210,24 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
     if (!res.error.empty())
         co_return http_utils::make_error(http::status::internal_server_error, res.error, ver, ka);
 
-    // If mechanic, create a blank mechanic profile
+    // If mechanic, create mechanic profile with the values in the body 
     if (role == UserRole::MECHANIC)
     {
+        std::string displayName = body.value("displayName", "");
+        std::string shopName = body["shopName"].get<std::string>();
+        std::vector<std::string> specialties = body.value("specialties", std::vector<std::string>());
+        std::string hourlyRate = body["hourlyRate"].get<std::string>();
         co_await net::co_spawn(
             pool,
-            [&ctx, userId = res.user->userId]() -> net::awaitable<void>
+            [&ctx, userId = res.user->userId, displayName, shopName, specialties, hourlyRate]() -> net::awaitable<void>
             {
                 try
                 {
                     MechanicCreate mc;
+                    mc.displayName = displayName;
+                    mc.shopName = shopName;
+                    mc.specialties = specialties;
+                    mc.hourlyRate = std::stod(hourlyRate);
                     ctx.mechanicService.createMechanicProfile(userId, mc);
                 }
                 catch (...)
