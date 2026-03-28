@@ -14,6 +14,9 @@
 #include "PasswordResetPage.h"
 #include "ProfilePage.h"
 #include "SignUpPage.h"
+#include "../Customer/SymptomFormPage.h"
+#include "../Customer/MechanicSearchPage.h"
+#include "../Customer/BookAppointmentPage.h"
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
@@ -32,6 +35,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     messagesPage          = new MessagesPage(chatService, this);
     profilePage           = new ProfilePage(networkManager, this);
     mechanicDashboardPage = new MechanicDashboardPage(networkManager, this);
+    symptomFormPage       = new SymptomFormPage(networkManager, this);
+    mechanicSearchPage    = new MechanicSearchPage(networkManager, this);
+    bookAppointmentPage   = new BookAppointmentPage(networkManager, this);
 
     stack->addWidget(landingPage);            // 0 – LandingIndex
     stack->addWidget(signUpPage);             // 1 – SignUpIndex
@@ -41,6 +47,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     stack->addWidget(messagesPage);           // 5 – MessagesIndex
     stack->addWidget(profilePage);            // 6 – ProfileIndex
     stack->addWidget(mechanicDashboardPage);  // 7 – MechanicDashboardIndex
+    stack->addWidget(symptomFormPage);        // 8 – SymptomFormIndex
+    stack->addWidget(mechanicSearchPage);     // 9 – MechanicSearchIndex
+    stack->addWidget(bookAppointmentPage);    // 10 – BookAppointmentIndex
 
     stack->setCurrentIndex(LandingIndex);
 
@@ -70,6 +79,24 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             this, &MainWindow::showMessagesPage);
     connect(homePage, &HomePage::profileViewRequested,
             this, &MainWindow::showEditProfilePage);
+    connect(homePage, &HomePage::findMechanicRequested,
+            this, &MainWindow::showSymptomFormPage);
+
+    // ── Booking flow ─────────────────────────────────────────────────────
+    connect(symptomFormPage, &SymptomFormPage::backRequested,
+            this, &MainWindow::showPostLoginPage);
+    connect(symptomFormPage, &SymptomFormPage::formReady,
+            this, &MainWindow::showMechanicSearchPage);
+
+    connect(mechanicSearchPage, &MechanicSearchPage::backRequested,
+            this, [this]() { showSymptomFormPage(); });
+    connect(mechanicSearchPage, &MechanicSearchPage::mechanicSelected,
+            this, &MainWindow::showBookAppointmentPage);
+
+    connect(bookAppointmentPage, &BookAppointmentPage::backRequested,
+            this, [this]() { showMechanicSearchPage(pendingFormId_, pendingVehicleId_); });
+    connect(bookAppointmentPage, &BookAppointmentPage::appointmentBooked,
+            this, &MainWindow::showPostLoginPage);
 
     // ── Messages — back goes to the right home per role ───────────────────
     connect(messagesPage, &MessagesPage::backRequested,
@@ -248,4 +275,29 @@ void MainWindow::resetPasswordSubmitted(const QString oldPassword,
     qDebug() << "Password reset requested. Old:" << oldPassword
              << "New:" << newPassword;
     showLoginPage();
+}
+
+// ── Booking flow navigation ──────────────────────────────────────────────
+
+void MainWindow::showSymptomFormPage()
+{
+    symptomFormPage->setUserId(currentUserId_);
+    symptomFormPage->loadPage();
+    stack->setCurrentIndex(SymptomFormIndex);
+}
+
+void MainWindow::showMechanicSearchPage(SymptomFormId formId, VehicleId vehicleId)
+{
+    pendingFormId_    = formId;
+    pendingVehicleId_ = vehicleId;
+    mechanicSearchPage->setContext(currentUserId_, formId, vehicleId);
+    mechanicSearchPage->loadPage();
+    stack->setCurrentIndex(MechanicSearchIndex);
+}
+
+void MainWindow::showBookAppointmentPage(const MechanicDTO &mechanic)
+{
+    bookAppointmentPage->setContext(currentUserId_, pendingVehicleId_,
+                                    pendingFormId_, mechanic);
+    stack->setCurrentIndex(BookAppointmentIndex);
 }

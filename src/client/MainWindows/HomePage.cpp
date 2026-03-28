@@ -12,7 +12,7 @@
 HomePage::HomePage(QWidget *parent)
     : QWidget(parent),
       titleLabel(nullptr),
-      createAppointmentButton(nullptr),
+        findMechanicButton(nullptr),
       jobDoneButton(nullptr),
       messagesButton(nullptr),
       logoutButton(nullptr),
@@ -34,19 +34,19 @@ HomePage::HomePage(QWidget *parent)
         mainLayout->addStretch(1);
 
         // Main action buttons
-        createAppointmentButton = new QPushButton(tr("Create Appointment"), this);
-        jobDoneButton = new QPushButton(tr("Completed Jobs"), this);
+        findMechanicButton = new QPushButton(tr("Find a Mechanic"), this);
+        jobDoneButton = new QPushButton(tr("View Jobs"), this);
         messagesButton = new QPushButton(tr("Messages"), this);
         logoutButton = new QPushButton(tr("Log Out"), this);
         profileButton = new QPushButton(tr("Profile"), this);
 
-        createAppointmentButton->setMinimumHeight(40);
+        findMechanicButton->setMinimumHeight(40);
         jobDoneButton->setMinimumHeight(40);
         messagesButton->setMinimumHeight(40);
         logoutButton->setMinimumHeight(30);
         profileButton->setMinimumHeight(40);
 
-        mainLayout->addWidget(createAppointmentButton);
+        mainLayout->addWidget(findMechanicButton);
         mainLayout->addWidget(jobDoneButton);
         mainLayout->addWidget(messagesButton);
         mainLayout->addWidget(profileButton);
@@ -56,8 +56,8 @@ HomePage::HomePage(QWidget *parent)
         mainLayout->addWidget(logoutButton, 0, Qt::AlignRight);
 
         // Wire clicks to signals – navigation is handled by MainWindow
-        connect(createAppointmentButton, &QPushButton::clicked,
-                this, &HomePage::createAppointmentRequested);
+        connect(findMechanicButton, &QPushButton::clicked,
+                this, &HomePage::findMechanicRequested);
         connect(jobDoneButton, &QPushButton::clicked,
                 this, &HomePage::jobDoneRequested);
         connect(messagesButton, &QPushButton::clicked,

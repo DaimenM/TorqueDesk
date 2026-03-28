@@ -21,7 +21,7 @@ public:
     void setTitle(const QString &title);
 
     signals:
-        void createAppointmentRequested();
+        void findMechanicRequested();
     void jobDoneRequested();
     void messagesRequested();
     void logoutRequested();
@@ -29,7 +29,7 @@ public:
 
 private:
     QLabel      *titleLabel             = nullptr;
-    QPushButton *createAppointmentButton = nullptr;
+    QPushButton *findMechanicButton      = nullptr;
     QPushButton *jobDoneButton          = nullptr;
     QPushButton *messagesButton         = nullptr;
     QPushButton *logoutButton           = nullptr;

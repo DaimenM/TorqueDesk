@@ -64,7 +64,8 @@ VehiclesHandler::getVehicle(VehicleId id, unsigned ver, bool ka,
 {
     // Service methods throw on error; we catch inside the lambda so the
     // co_await never sits inside a catch block (C++20 coroutine rule).
-    struct Result {
+    struct Result
+    {
         std::optional<VehicleDTO> dto;
         std::string error;
         bool badRequest{false};
@@ -75,12 +76,17 @@ VehiclesHandler::getVehicle(VehicleId id, unsigned ver, bool ka,
         [&ctx, id]() -> net::awaitable<Result>
         {
             Result r;
-            try {
+            try
+            {
                 r.dto = ctx.customerService.getVehicle(id);
-            } catch (const std::invalid_argument &e) {
+            }
+            catch (const std::invalid_argument &e)
+            {
                 r.error = e.what();
                 r.badRequest = true;
-            } catch (const std::runtime_error &e) {
+            }
+            catch (const std::runtime_error &e)
+            {
                 r.error = e.what();
             }
             co_return r;
@@ -106,8 +112,14 @@ VehiclesHandler::updateVehicle(VehicleId id,
 {
     json body;
     bool parseOk = true;
-    try { body = json::parse(req.body()); }
-    catch (...) { parseOk = false; }
+    try
+    {
+        body = json::parse(req.body());
+    }
+    catch (...)
+    {
+        parseOk = false;
+    }
     if (!parseOk)
         co_return http_utils::make_error(http::status::bad_request,
                                          "Invalid JSON body", ver, ka);
@@ -159,65 +171,65 @@ VehiclesHandler::createSymptomForm(VehicleId vehicleId,
                                    ServiceContext &ctx, net::thread_pool &pool)
 {
     json body;
-  bool parseOk = true;
-  try
-  {
-    body = json::parse(req.body());
-  }
-  catch (...)
-  {
-    parseOk = false;
-  }
-  if (!parseOk)
-    co_return http_utils::make_error(http::status::bad_request,
-                                     "Invalid JSON body", ver, ka);
-  SymptomFormCreate formCreate;
-  try
-  {
-    formCreate = body.get<SymptomFormCreate>();
-  }
-  catch (const std::exception &e)
-  {
-    co_return http_utils::make_error(http::status::bad_request,
-                                     std::string("Bad symptom form payload: ") + e.what(),
-                                     ver, ka);
-  }
+    bool parseOk = true;
+    try
+    {
+        body = json::parse(req.body());
+    }
+    catch (...)
+    {
+        parseOk = false;
+    }
+    if (!parseOk)
+        co_return http_utils::make_error(http::status::bad_request,
+                                         "Invalid JSON body", ver, ka);
+    SymptomFormCreate formCreate;
+    try
+    {
+        formCreate = body.get<SymptomFormCreate>();
+    }
+    catch (const std::exception &e)
+    {
+        co_return http_utils::make_error(http::status::bad_request,
+                                         std::string("Bad symptom form payload: ") + e.what(),
+                                         ver, ka);
+    }
 
-  struct Result
-  {
-    SymptomFormId id{-1};
-    std::string error;
-    bool badRequest{false};
-  };
+    struct Result
+    {
+        SymptomFormId id{-1};
+        std::string error;
+        bool badRequest{false};
+    };
 
-  auto res = co_await net::co_spawn(
-      pool,
-      [&ctx, formCreate]() -> net::awaitable<Result>
-      {
-        Result r;
-        try
+    auto res = co_await net::co_spawn(
+        pool,
+        [&ctx, formCreate]() -> net::awaitable<Result>
         {
-          r.id = ctx.customerService.createSymptomForm(formCreate);
-        }
-        catch (const std::invalid_argument &e)
-        {
-          r.error = e.what();
-          r.badRequest = true;
-        }
-        catch (const std::exception &e)
-        {
-          r.error = e.what();
-        }
-        co_return r;
-      },
-      net::use_awaitable);
+            Result r;
+            try
+            {
+                r.id = ctx.customerService.createSymptomForm(formCreate);
+            }
+            catch (const std::invalid_argument &e)
+            {
+                r.error = e.what();
+                r.badRequest = true;
+            }
+            catch (const std::exception &e)
+            {
+                r.error = e.what();
+            }
+            co_return r;
+        },
+        net::use_awaitable);
 
-  if (res.badRequest)
-    co_return http_utils::make_error(http::status::bad_request,
-                                     res.error, ver, ka);
-  if (!res.error.empty())
-    co_return http_utils::make_error(http::status::internal_server_error,
-                                     res.error, ver, ka);
-  co_return http_utils::make_json_response(http::status::ok,
-                                           json{{"symptomFormId", res.id}}, ver, ka);
+    if (res.badRequest)
+        co_return http_utils::make_error(http::status::bad_request,
+                                         res.error, ver, ka);
+    if (!res.error.empty())
+        co_return http_utils::make_error(http::status::internal_server_error,
+                                         res.error, ver, ka);
+    co_return http_utils::make_json_response(http::status::ok,
+                                             json{{"symptomFormId", res.id}}, ver, ka);
 }

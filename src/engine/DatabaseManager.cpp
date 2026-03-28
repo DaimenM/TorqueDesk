@@ -6,6 +6,7 @@
  */
 #include "DatabaseManager.h"
 #include <nlohmann/json.hpp>
+#include <sodium.h>
 #include <iostream>
 #include <chrono>
 #include <ctime>
@@ -247,6 +248,77 @@ static void ensureAllSchemas(SQLite::Database &db)
     ensureMessagesSchema(db);
 }
 
+// ---- Seed default mechanic accounts (runs once on fresh DB) ----
+static void seedDefaultMechanics(SQLite::Database &db)
+{
+    SQLite::Statement countQ(db, "SELECT COUNT(*) FROM mechanics");
+    if (countQ.executeStep() && countQ.getColumn(0).getInt() > 0)
+        return; // already seeded
+
+    if (sodium_init() < 0)
+    {
+        std::cerr << "seedDefaultMechanics: sodium_init failed\n";
+        return;
+    }
+
+    char hash[crypto_pwhash_STRBYTES];
+    const std::string password = "mechanic123";
+    if (crypto_pwhash_str(hash, password.c_str(), password.size(),
+                          crypto_pwhash_OPSLIMIT_INTERACTIVE,
+                          crypto_pwhash_MEMLIMIT_INTERACTIVE) != 0)
+    {
+        std::cerr << "seedDefaultMechanics: password hashing failed\n";
+        return;
+    }
+    const std::string pwHash(hash);
+
+    struct Seed { std::string name; std::string email; std::string phone;
+                  std::string displayName; std::string shop; double rate; std::string specialties; };
+
+    std::vector<Seed> seeds = {
+        {"Mike Johnson",     "seed.mike@torquedesk.dev",    "555-0101",
+         "Mike Johnson",     "Mike's Auto Repair",           85.0, "Engine,Transmission"},
+        {"Sarah Chen",       "seed.sarah@torquedesk.dev",   "555-0102",
+         "Sarah Chen",       "Quick Fix Garage",             75.0, "Brakes,Suspension,Tires"},
+        {"David Williams",   "seed.david@torquedesk.dev",   "555-0103",
+         "David Williams",   "Elite Motors",                110.0, "Electrical,Diagnostics,Performance"},
+        {"Jessica Martinez", "seed.jessica@torquedesk.dev", "555-0104",
+         "Jessica Martinez", "Budget Auto Care",             60.0, "Oil Change,Maintenance,Brakes"},
+    };
+
+    for (const auto &s : seeds)
+    {
+        try
+        {
+            SQLite::Statement ins(db,
+                "INSERT INTO customers (name, email, phone, password, role) "
+                "VALUES (?, ?, ?, ?, 1)");
+            ins.bind(1, s.name);
+            ins.bind(2, s.email);
+            ins.bind(3, s.phone);
+            ins.bind(4, pwHash);
+            ins.exec();
+
+            int64_t userId = db.getLastInsertRowid();
+
+            SQLite::Statement mech(db,
+                "INSERT INTO mechanics (userId, displayName, shopName, hourlyRate, specialties) "
+                "VALUES (?, ?, ?, ?, ?)");
+            mech.bind(1, userId);
+            mech.bind(2, s.displayName);
+            mech.bind(3, s.shop);
+            mech.bind(4, s.rate);
+            mech.bind(5, s.specialties);
+            mech.exec();
+        }
+        catch (std::exception &e)
+        {
+            std::cerr << "seedDefaultMechanics: " << s.email << " — " << e.what() << "\n";
+        }
+    }
+    std::cout << "Seeded " << seeds.size() << " default mechanic accounts.\n";
+}
+
 // ==================== Constructor / Destructor ====================
 DatabaseManager::DatabaseManager() : db("torquedesk.db", SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE)
 {
@@ -265,6 +337,11 @@ DatabaseManager::~DatabaseManager() {}
 std::string DatabaseManager::getLastError() const
 {
     return lastError_;
+}
+
+void DatabaseManager::seedIfEmpty()
+{
+    seedDefaultMechanics(db);
 }
 
 // ==================== Utility methods ====================

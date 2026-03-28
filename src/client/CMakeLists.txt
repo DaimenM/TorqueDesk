@@ -29,12 +29,12 @@ add_executable(TorqueClient
         MainWindows/EditProfilePage.h
         MainWindows/ProfilePage.cpp
         MainWindows/ProfilePage.h
-        Customer/AppointmnetDetailPage.cpp
-        Customer/AppointmnetDetailPage.h
-        Customer/BookAppointmentsPage.cpp
-        Customer/BookAppointmentsPage.h
-        Customer/FindAppointmentsPage.cpp
-        Customer/FindAppointmentsPage.h
+        Customer/SymptomFormPage.cpp
+        Customer/SymptomFormPage.h
+        Customer/MechanicSearchPage.cpp
+        Customer/MechanicSearchPage.h
+        Customer/BookAppointmentPage.cpp
+        Customer/BookAppointmentPage.h
         Customer/JobTrackingPage.cpp
         Customer/JobTrackingPage.h
         Customer/LeaveReviewPage.cpp

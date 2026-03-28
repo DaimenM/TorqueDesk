@@ -415,11 +415,11 @@ bool CustomerService::updateCustomerPasswordHash(UserId customerId, const std::s
 SymptomFormId CustomerService::createSymptomForm(const SymptomFormCreate &form)
 {
 	if (!userExists(form.customerId))
-		throw std::invalid_argument("createSymptomForm: invalid customerId");
+		throw std::invalid_argument("Invalid customerId.");
 	else if (vehicleExists(form.vehicleId))
-		throw std::invalid_argument("createSymptomForm: invalid vehicleId");
+		throw std::invalid_argument("Invalid vehicleId.");
 	else if (!validator.validateSymptomForm(form))
-		throw std::invalid_argument("createSymptomForm: invalid symptom form");
+		throw std::invalid_argument("Invalid symptom form.");
 	SymptomFormRecord rec{};
 	rec.customerId = form.customerId;
 	rec.vehicleId = form.vehicleId;

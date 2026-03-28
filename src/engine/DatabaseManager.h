@@ -44,6 +44,8 @@ public:
     bool runMigrations();
     /// @brief Get the last recorded error string.
     std::string getLastError() const;
+    /// @brief Seed default mechanic accounts if the DB has none.
+    void seedIfEmpty();
 
     // ---------------- Transactions ----------------
 

@@ -12,6 +12,9 @@ class HomePage;
 class MessagesPage;
 class ProfilePage;
 class MechanicDashboardPage;
+class SymptomFormPage;
+class MechanicSearchPage;
+class BookAppointmentPage;
 class TorqueNetworkManager;
 class AuthService;
 class ChatService;
@@ -25,15 +28,18 @@ public:
     ~MainWindow() override;
 
 private:
-    QStackedWidget        *stack                 = nullptr;
+    QStackedWidget        *stack                  = nullptr;
     LandingPage           *landingPage            = nullptr;
-    SignUpPage            *signUpPage             = nullptr;
-    LoginPage             *loginPage              = nullptr;
-    PasswordResetPage     *passwordResetPage      = nullptr;
-    HomePage              *homePage               = nullptr;
-    MessagesPage          *messagesPage           = nullptr;
-    ProfilePage           *profilePage            = nullptr;
-    MechanicDashboardPage *mechanicDashboardPage  = nullptr;
+    SignUpPage            *signUpPage              = nullptr;
+    LoginPage             *loginPage               = nullptr;
+    PasswordResetPage     *passwordResetPage       = nullptr;
+    HomePage              *homePage                = nullptr;
+    MessagesPage          *messagesPage            = nullptr;
+    ProfilePage           *profilePage             = nullptr;
+    MechanicDashboardPage *mechanicDashboardPage   = nullptr;
+    SymptomFormPage       *symptomFormPage          = nullptr;
+    MechanicSearchPage    *mechanicSearchPage       = nullptr;
+    BookAppointmentPage   *bookAppointmentPage      = nullptr;
 
     TorqueNetworkManager *networkManager  = nullptr;
     AuthService          *authService     = nullptr;
@@ -41,15 +47,22 @@ private:
     UserId    currentUserId_   = -1;
     UserRole  currentUserRole_ = UserRole::CUSTOMER;
 
+    // Transient state for the booking flow
+    SymptomFormId pendingFormId_    = -1;
+    VehicleId     pendingVehicleId_ = -1;
+
     enum PageIndex {
-        LandingIndex          = 0,
-        SignUpIndex            = 1,
-        LoginIndex             = 2,
-        PasswordReset          = 3,
-        HomeIndex              = 4,
-        MessagesIndex          = 5,
-        ProfileIndex           = 6,
-        MechanicDashboardIndex = 7,
+        LandingIndex           = 0,
+        SignUpIndex             = 1,
+        LoginIndex              = 2,
+        PasswordReset           = 3,
+        HomeIndex               = 4,
+        MessagesIndex           = 5,
+        ProfileIndex            = 6,
+        MechanicDashboardIndex  = 7,
+        SymptomFormIndex        = 8,
+        MechanicSearchIndex     = 9,
+        BookAppointmentIndex    = 10,
     };
 
     void showLandingPage();
@@ -60,6 +73,9 @@ private:
     void showMessagesPage();
     void showEditProfilePage();
     void showMechanicDashboard();
+    void showSymptomFormPage();
+    void showMechanicSearchPage(SymptomFormId formId, VehicleId vehicleId);
+    void showBookAppointmentPage(const MechanicDTO &mechanic);
 
 private slots:
     void handleSignUpSubmitted(const SignUpData &data);
