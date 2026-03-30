@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include <cmath>
+#include <sodium.h>
 
 CustomerService::CustomerService(DatabaseManager *db, RatingEngine &ratingEngine,
 																 ProfitabilityEngine &profitabilityEngine, CustomerValidator &validator)
@@ -24,10 +25,11 @@ CustomerService::CustomerService(DatabaseManager *db, RatingEngine &ratingEngine
 
 VehicleId CustomerService::addVehicle(UserId customerId, const VehicleCreate &vehicle)
 {
-	if(!userExists(customerId)){
+	if (!userExists(customerId))
+	{
 		throw std::runtime_error("addVehicle: customer not found");
 	}
-	//check vin??
+	// check vin??
 	auto user = db->getUserRecordById(customerId);
 	if (!user.has_value())
 	{
@@ -76,7 +78,8 @@ VehicleDTO CustomerService::getVehicle(VehicleId vehicleId)
 
 std::vector<VehicleDTO> CustomerService::listVehicles(UserId customerId)
 {
-	if(!userExists(customerId)){
+	if (!userExists(customerId))
+	{
 		throw std::runtime_error("listVehicles: customer not found");
 	}
 
@@ -113,7 +116,8 @@ std::vector<VehicleDTO> CustomerService::listVehicles(UserId customerId)
 
 bool CustomerService::updateVehicle(VehicleId vehicleId, const VehicleUpdate &updates)
 {
-	if(!validateVehicleOwnership(updates.customerId, vehicleId)){
+	if (!validateVehicleOwnership(updates.customerId, vehicleId))
+	{
 		throw std::runtime_error("updateVehicle: vehicle not found");
 	}
 	// This check must happen for all functions before we proceed with the rest of the function
@@ -132,7 +136,8 @@ bool CustomerService::updateVehicle(VehicleId vehicleId, const VehicleUpdate &up
 
 bool CustomerService::removeVehicle(VehicleId vehicleId)
 {
-	if(!vehicleExists(vehicleId)){
+	if (!vehicleExists(vehicleId))
+	{
 		throw std::runtime_error("removeVehicle: vehicle not found");
 	}
 	return db->deleteVehicle(vehicleId);
@@ -284,7 +289,8 @@ void CustomerService::unsubscribeFromJobUpdates(SubscriptionId subscriptionId)
 //  Private helper stubs
 // =====================================================================
 
-bool CustomerService::userExists(UserId userId){
+bool CustomerService::userExists(UserId userId)
+{
 	return db->getUserRecordById(userId).has_value();
 }
 
@@ -295,11 +301,14 @@ bool CustomerService::vehicleExists(VehicleId vehicleId)
 }
 bool CustomerService::validateVehicleOwnership(UserId customerId, VehicleId vehicleId)
 {
-	if(!userExists(customerId)||!vehicleExists(vehicleId)) return false;
-	try{
+	if (!userExists(customerId) || !vehicleExists(vehicleId))
+		return false;
+	try
+	{
 		return db->validateVehicleOwnership(customerId, vehicleId);
 	}
-	catch(const std::exception &e){
+	catch (const std::exception &e)
+	{
 		return false;
 	}
 }
@@ -307,10 +316,11 @@ bool CustomerService::validateVehicleOwnership(UserId customerId, VehicleId vehi
 // TODO: Implement form ownership check — verify customerId owns formId
 bool CustomerService::validateFormOwnership(UserId customerId, SymptomFormId formId)
 {
-	return db->validateFormOwnership(formId,customerId);
+	return db->validateFormOwnership(formId, customerId);
 }
 
-bool CustomerService::formExists(SymptomFormId formId){
+bool CustomerService::formExists(SymptomFormId formId)
+{
 	return db->getSymptomFormById(formId).has_value();
 }
 
@@ -339,20 +349,48 @@ std::vector<MechanicMatch> CustomerService::scoreAndRank(const std::vector<Mecha
 //  Customer Profile Management stubs
 // =====================================================================
 
+std::string CustomerService::hashPassword(const std::string &plaintext)
+{
+	char hash[crypto_pwhash_STRBYTES];
+	// Argon2id with interactive cost params
+	if (crypto_pwhash_str(hash,
+												plaintext.c_str(), plaintext.size(),
+												crypto_pwhash_OPSLIMIT_INTERACTIVE,
+												crypto_pwhash_MEMLIMIT_INTERACTIVE) != 0)
+	{
+		throw std::runtime_error("hashPassword: out of memory");
+	}
+	return std::string(hash);
+}
+
 // TODO: Implement customer profile creation
-UserId CustomerService::createCustomerProfile(const CustomerCreate &profile)
+AuthenticatedUserDTO CustomerService::createCustomerProfile(const CustomerCreate &profile)
 {
 	if (!validator.validateCustomerProfile(profile))
 		throw std::invalid_argument("createCustomerProfile: invalid profile");
+
 	UserRecord rec{};
 	rec.name = profile.fullName;
 	rec.email = profile.email;
-	rec.passwordHash = profile.passwordHash;
+	rec.passwordHash = hashPassword(profile.passwordHash);
 	rec.role = UserRole::CUSTOMER;
 	rec.createdAt = profile.createdAt;
 	rec.phone = profile.phone;
 
-	return db->createUser(rec);
+	UserId userId = db->createUser(rec);
+
+	if (userId <= 0)
+	{
+		throw std::invalid_argument("createCustomerProfile: failed to create user");
+	}
+
+	AuthenticatedUserDTO authUser{};
+	authUser.userId = userId;
+	authUser.email = profile.email;
+	authUser.fullName = profile.fullName;
+	authUser.role = UserRole::CUSTOMER;
+
+	return authUser;
 }
 
 // TODO: Implement get customer profile
@@ -437,14 +475,15 @@ SymptomFormDTO CustomerService::getSymptomForm(SymptomFormId formId)
 	}
 	auto formRec = db->getSymptomFormById(formId);
 	SymptomFormDTO dto{};
-	if(formRec.has_value()){
-	dto.formId = formRec->id;
-	dto.customerId = formRec->customerId;
-	dto.vehicleId = formRec->vehicleId;
-	dto.description = formRec->description;
-	dto.severity = formRec->severity;
-	dto.createdAt = formRec->createdAt;
-}
+	if (formRec.has_value())
+	{
+		dto.formId = formRec->id;
+		dto.customerId = formRec->customerId;
+		dto.vehicleId = formRec->vehicleId;
+		dto.description = formRec->description;
+		dto.severity = formRec->severity;
+		dto.createdAt = formRec->createdAt;
+	}
 	return dto;
 }
 
@@ -499,9 +538,7 @@ bool CustomerService::deleteSymptomForm(SymptomFormId formId)
 
 AppointmentId CustomerService::requestAppointment(AppointmentCreate appointment)
 {
-	if (!validator.validateAppointment(appointment)
-	||!validateVehicleOwnership(appointment.customerId,appointment.vehicleId)
-	||!formExists(appointment.formId))
+	if (!validator.validateAppointment(appointment) || !validateVehicleOwnership(appointment.customerId, appointment.vehicleId) || !formExists(appointment.formId))
 		throw std::invalid_argument("requestAppointment: invalid appointment");
 	AppointmentRecord rec{};
 	rec.customerId = appointment.customerId;
@@ -563,12 +600,15 @@ AppointmentDTO CustomerService::getAppointment(AppointmentId appointmentId)
 		try
 		{
 			auto form = db->getSymptomFormById(appointment->symptomFormId);
-			if(form.has_value()){
-			dto.symptoms = form->description;
-			dto.severity = form->severity;
+			if (form.has_value())
+			{
+				dto.symptoms = form->description;
+				dto.severity = form->severity;
 			}
 		}
-		catch (...) {}
+		catch (...)
+		{
+		}
 	}
 
 	auto mechanic = db->getMechanicByUserId(appointment->mechanicId);
@@ -625,12 +665,15 @@ std::vector<AppointmentDTO> CustomerService::listAppointments(UserId customerId)
 			try
 			{
 				auto form = db->getSymptomFormById(appointment.symptomFormId);
-				if(form.has_value()){
-				dto.symptoms = form->description;
-				dto.severity = form->severity;
+				if (form.has_value())
+				{
+					dto.symptoms = form->description;
+					dto.severity = form->severity;
 				}
 			}
-			catch (...) {}
+			catch (...)
+			{
+			}
 		}
 
 		auto mechanic = db->getMechanicByUserId(appointment.mechanicId);

@@ -34,11 +34,11 @@ bool AuthService::verifyPassword(const std::string &plaintext, const std::string
                                     plaintext.c_str(), plaintext.size()) == 0;
 }
 
-AuthenticatedUser AuthService::registerUser(const std::string &fullName,
-                                             const std::string &email,
-                                             const std::string &phone,
-                                             const std::string &plaintextPassword,
-                                             UserRole role)
+AuthenticatedUserDTO AuthService::registerUser(const std::string &fullName,
+                                               const std::string &email,
+                                               const std::string &phone,
+                                               const std::string &plaintextPassword,
+                                               UserRole role)
 {
     if (fullName.empty())
         throw std::invalid_argument("Name is required");
@@ -63,11 +63,11 @@ AuthenticatedUser AuthService::registerUser(const std::string &fullName,
     if (userId <= 0)
         throw std::runtime_error("registerUser: failed to create user: " + db_.getLastError());
 
-    return AuthenticatedUser{userId, role, fullName, email};
+    return AuthenticatedUserDTO{userId, role, fullName, email};
 }
 
-std::optional<AuthenticatedUser> AuthService::loginUser(const std::string &email,
-                                                         const std::string &plaintextPassword)
+std::optional<AuthenticatedUserDTO> AuthService::loginUser(const std::string &email,
+                                                           const std::string &plaintextPassword)
 {
     // look up user by email, verify hash
     auto user = db_.getUserRecordByEmail(email);
@@ -77,5 +77,5 @@ std::optional<AuthenticatedUser> AuthService::loginUser(const std::string &email
     if (!verifyPassword(plaintextPassword, user->passwordHash))
         return std::nullopt;
 
-    return AuthenticatedUser{user->id, user->role, user->name, user->email};
+    return AuthenticatedUserDTO{user->id, user->role, user->name, user->email};
 }

@@ -9,10 +9,10 @@ using json = nlohmann::json;
 
 namespace
 {
-bool canAccessUserRoute(const std::optional<AuthInfo> &auth, UserId userId)
-{
-    return auth.has_value() && auth->userId == userId;
-}
+    bool canAccessUserRoute(const std::optional<AuthInfo> &auth, UserId userId)
+    {
+        return auth.has_value() && auth->userId == userId;
+    }
 } // namespace
 
 //  Main router — dispatches to private sub-handler coroutines
@@ -176,21 +176,29 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
             role = UserRole::MECHANIC;
     }
 
+    CustomerCreate cc;
+    cc.fullName = fullName;
+    cc.email = email;
+    cc.phone = phone;
+    cc.passwordHash = password;
+    cc.createdAt = "rn lol";
+    cc.role = role;
+
     struct Result
     {
-        std::optional<AuthenticatedUser> user;
+        std::optional<AuthenticatedUserDTO> user;
         std::string error;
         bool badRequest{false};
     };
 
     auto res = co_await net::co_spawn(
         pool,
-        [&ctx, fullName, email, phone, password, role]() -> net::awaitable<Result>
+        [&ctx, cc]() -> net::awaitable<Result>
         {
             Result r;
             try
             {
-                r.user = ctx.authService.registerUser(fullName, email, phone, password, role);
+                r.user = ctx.customerService.createCustomerProfile(cc);
             }
             catch (const std::invalid_argument &e)
             {
@@ -210,7 +218,7 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
     if (!res.error.empty())
         co_return http_utils::make_error(http::status::internal_server_error, res.error, ver, ka);
 
-    // If mechanic, create mechanic profile with the values in the body 
+    // If mechanic, create mechanic profile with the values in the body
     if (role == UserRole::MECHANIC)
     {
         std::string displayName = body.value("displayName", "");
@@ -285,7 +293,7 @@ CustomersHandler::loginUser(const http::request<http::string_body> &req,
 
     struct Result
     {
-        std::optional<AuthenticatedUser> user;
+        std::optional<AuthenticatedUserDTO> user;
         std::string error;
     };
 

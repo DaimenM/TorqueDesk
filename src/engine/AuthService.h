@@ -8,15 +8,7 @@
 #include "Records.h"
 #include <string>
 #include <optional>
-
-/// @brief Authenticated user payload returned after login/register.
-struct AuthenticatedUser
-{
-    UserId userId{};
-    UserRole role{};
-    std::string fullName;
-    std::string email;
-};
+#include <DTO.h>
 
 /// @brief Handles user registration, login, and password hashing via libsodium.
 class AuthService
@@ -37,16 +29,16 @@ public:
     /// @brief Validate inputs, hash password, create user in DB.
     /// @throws std::invalid_argument on validation failure
     /// @throws std::runtime_error on DB failure
-    AuthenticatedUser registerUser(const std::string &fullName,
-                                   const std::string &email,
-                                   const std::string &phone,
-                                   const std::string &plaintextPassword,
-                                   UserRole role);
+    AuthenticatedUserDTO registerUser(const std::string &fullName,
+                                      const std::string &email,
+                                      const std::string &phone,
+                                      const std::string &plaintextPassword,
+                                      UserRole role);
 
     /// @brief Attempt login with email + password.
     /// @return AuthenticatedUser on success, nullopt on bad credentials
-    std::optional<AuthenticatedUser> loginUser(const std::string &email,
-                                               const std::string &plaintextPassword);
+    std::optional<AuthenticatedUserDTO> loginUser(const std::string &email,
+                                                  const std::string &plaintextPassword);
 
 private:
     DatabaseManager &db_; ///< shared DB instance

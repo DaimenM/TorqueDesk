@@ -37,6 +37,7 @@ struct CustomerCreate
     std::string phone;
     std::string passwordHash;
     std::string createdAt;
+    UserRole role{};
 };
 
 /// @brief Customer profile sent to frontend.
@@ -56,6 +57,15 @@ struct CustomerProfileUpdate
     std::optional<std::string> fullName;
     std::optional<std::string> email;
     std::optional<std::string> phone;
+};
+
+/// @brief Authenticated user payload returned after login/register.
+struct AuthenticatedUserDTO
+{
+    UserId userId{};
+    UserRole role{};
+    std::string fullName;
+    std::string email;
 };
 
 /// @brief Payload for registering a new vehicle.

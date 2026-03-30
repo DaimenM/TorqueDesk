@@ -39,10 +39,10 @@ public:
 class CustomerService
 {
 private:
-    DatabaseManager *db;                        ///< shared DB instance
-    RatingEngine &ratingEngine;                 ///< mechanic scoring engine
-    ProfitabilityEngine &profitabilityEngine;   ///< cost estimation engine
-    CustomerValidator &validator;               ///< input validator
+    DatabaseManager *db;                      ///< shared DB instance
+    RatingEngine &ratingEngine;               ///< mechanic scoring engine
+    ProfitabilityEngine &profitabilityEngine; ///< cost estimation engine
+    CustomerValidator &validator;             ///< input validator
 
     bool userExists(UserId userId);
     bool vehicleExists(VehicleId vehicleId);
@@ -57,6 +57,7 @@ private:
     /// @brief Score and sort candidate mechanics by match quality.
     std::vector<MechanicMatch> scoreAndRank(const std::vector<MechanicRecord> &candidates, const SymptomFormDTO &form);
     bool formExists(SymptomFormId formId);
+    std::string hashPassword(const std::string &plaintext);
 
 public:
     CustomerService(DatabaseManager *db, RatingEngine &ratingEngine,
@@ -65,7 +66,7 @@ public:
     // ---- Customer Profile ----
 
     /// @brief Create a new customer account.
-    UserId createCustomerProfile(const CustomerCreate &profile);
+    AuthenticatedUserDTO createCustomerProfile(const CustomerCreate &profile);
     /// @brief Fetch a customer's profile by ID.
     CustomerDTO getCustomerProfile(UserId customerId);
     /// @brief Update editable profile fields.
@@ -141,7 +142,6 @@ public:
     std::vector<ReviewDTO> listMyReviews(UserId customerId);
     /// @brief Delete a review by ID.
     bool deleteMyReview(ReviewId reviewId);
-    
 };
 
 #endif // CUSTOMERSERVICE_H
