@@ -534,8 +534,6 @@ bool CustomerService::deleteSymptomForm(SymptomFormId formId)
 //  Appointment Management stubs
 // =====================================================================
 
-// TODO: Implement appointment request
-
 AppointmentId CustomerService::requestAppointment(AppointmentCreate appointment)
 {
 	if (!validator.validateAppointment(appointment) || !validateVehicleOwnership(appointment.customerId, appointment.vehicleId) || !formExists(appointment.formId))

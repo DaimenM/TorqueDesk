@@ -131,6 +131,34 @@ AppointmentsHandler::createAppointment(const http::request<http::string_body> &r
     co_return http_utils::make_error(http::status::internal_server_error,
                                      res.error, ver, ka);
 
+  struct ConversationResult
+  {
+    bool success{false};
+    std::string error;
+  };
+
+  auto res2 = co_await net::co_spawn(
+      pool,
+      [&ctx, appointment]() -> net::awaitable<ConversationResult>
+
+      {
+        ConversationResult cr;
+        try
+        {
+          ctx.chatService.startConversation(appointment.customerId, appointment.mechanicId,
+                                            "New appointment request: " + appointment.note);
+        }
+        catch (const std::invalid_argument &e)
+        {
+          cr.error = e.what();
+        }
+        co_return cr;
+      },
+      net::use_awaitable);
+
+  if (!res2.error.empty())
+    std::cerr << "Warning: failed to start appointment notification conversation: " << res2.error << std::endl;
+
   co_return http_utils::make_json_response(http::status::created,
                                            json{{"appointmentId", res.id}}, ver, ka);
 }
