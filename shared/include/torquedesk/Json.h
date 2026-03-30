@@ -270,6 +270,8 @@ inline void from_json(const json &j, SymptomFormDTO &f)
 
 inline void from_json(const json &j, SymptomFormCreate &f)
 {
+    j.at("customerId").get_to(f.customerId);
+    j.at("vehicleId").get_to(f.vehicleId);
     j.at("description").get_to(f.description);
     j.at("severity").get_to(f.severity);
 }
@@ -277,6 +279,9 @@ inline void from_json(const json &j, SymptomFormCreate &f)
 inline void to_json(json &j, const SymptomFormCreate &f)
 {
     j = json{
+        {"customerId", f.customerId},
+        {"vehicleId", f.vehicleId},
+
         {"description", f.description},
         {"severity", f.severity}};
 }

@@ -454,7 +454,7 @@ SymptomFormId CustomerService::createSymptomForm(const SymptomFormCreate &form)
 {
 	if (!userExists(form.customerId))
 		throw std::invalid_argument("Invalid customerId.");
-	else if (vehicleExists(form.vehicleId))
+	else if (!vehicleExists(form.vehicleId))
 		throw std::invalid_argument("Invalid vehicleId.");
 	else if (!validator.validateSymptomForm(form))
 		throw std::invalid_argument("Invalid symptom form.");

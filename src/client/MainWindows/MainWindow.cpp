@@ -2,6 +2,7 @@
 
 #include <QStackedWidget>
 #include <QDebug>
+#include <iostream>
 
 #include "../api/TorqueNetworkManager.h"
 #include "../services/AuthService.h"
@@ -21,50 +22,50 @@
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     networkManager = new TorqueNetworkManager(this);
-    authService    = new AuthService(networkManager, this);
-    chatService    = new ChatService(networkManager, this);
+    authService = new AuthService(networkManager, this);
+    chatService = new ChatService(networkManager, this);
 
     stack = new QStackedWidget(this);
     setCentralWidget(stack);
 
-    landingPage           = new LandingPage(this);
-    signUpPage            = new SignUpPage(this);
-    loginPage             = new LoginPage(this);
-    passwordResetPage     = new PasswordResetPage(this);
-    homePage              = new HomePage(this);
-    messagesPage          = new MessagesPage(chatService, this);
-    profilePage           = new ProfilePage(networkManager, this);
+    landingPage = new LandingPage(this);
+    signUpPage = new SignUpPage(this);
+    loginPage = new LoginPage(this);
+    passwordResetPage = new PasswordResetPage(this);
+    homePage = new HomePage(this);
+    messagesPage = new MessagesPage(chatService, this);
+    profilePage = new ProfilePage(networkManager, this);
     mechanicDashboardPage = new MechanicDashboardPage(networkManager, this);
-    symptomFormPage       = new SymptomFormPage(networkManager, this);
-    mechanicSearchPage    = new MechanicSearchPage(networkManager, this);
-    bookAppointmentPage   = new BookAppointmentPage(networkManager, this);
+    symptomFormPage = new SymptomFormPage(networkManager, this);
+    mechanicSearchPage = new MechanicSearchPage(networkManager, this);
+    bookAppointmentPage = new BookAppointmentPage(networkManager, this);
 
-    stack->addWidget(landingPage);            // 0 – LandingIndex
-    stack->addWidget(signUpPage);             // 1 – SignUpIndex
-    stack->addWidget(loginPage);              // 2 – LoginIndex
-    stack->addWidget(passwordResetPage);      // 3 – PasswordReset
-    stack->addWidget(homePage);               // 4 – HomeIndex
-    stack->addWidget(messagesPage);           // 5 – MessagesIndex
-    stack->addWidget(profilePage);            // 6 – ProfileIndex
-    stack->addWidget(mechanicDashboardPage);  // 7 – MechanicDashboardIndex
-    stack->addWidget(symptomFormPage);        // 8 – SymptomFormIndex
-    stack->addWidget(mechanicSearchPage);     // 9 – MechanicSearchIndex
-    stack->addWidget(bookAppointmentPage);    // 10 – BookAppointmentIndex
+    stack->addWidget(landingPage);           // 0 – LandingIndex
+    stack->addWidget(signUpPage);            // 1 – SignUpIndex
+    stack->addWidget(loginPage);             // 2 – LoginIndex
+    stack->addWidget(passwordResetPage);     // 3 – PasswordReset
+    stack->addWidget(homePage);              // 4 – HomeIndex
+    stack->addWidget(messagesPage);          // 5 – MessagesIndex
+    stack->addWidget(profilePage);           // 6 – ProfileIndex
+    stack->addWidget(mechanicDashboardPage); // 7 – MechanicDashboardIndex
+    stack->addWidget(symptomFormPage);       // 8 – SymptomFormIndex
+    stack->addWidget(mechanicSearchPage);    // 9 – MechanicSearchIndex
+    stack->addWidget(bookAppointmentPage);   // 10 – BookAppointmentIndex
 
     stack->setCurrentIndex(LandingIndex);
 
     // ── Landing ───────────────────────────────────────────────────────────
-    connect(landingPage, &LandingPage::loginRequested,  this, &MainWindow::showLoginPage);
+    connect(landingPage, &LandingPage::loginRequested, this, &MainWindow::showLoginPage);
     connect(landingPage, &LandingPage::signUpRequested, this, &MainWindow::showSignUpPage);
 
     // ── Sign-up ───────────────────────────────────────────────────────────
-    connect(signUpPage, &SignUpPage::backRequested,   this, &MainWindow::showLandingPage);
+    connect(signUpPage, &SignUpPage::backRequested, this, &MainWindow::showLandingPage);
     connect(signUpPage, &SignUpPage::signUpSubmitted, this, &MainWindow::handleSignUpSubmitted);
 
     // ── Login ─────────────────────────────────────────────────────────────
-    connect(loginPage, &LoginPage::loginSubmitted,         this, &MainWindow::handleLoginSubmitted);
+    connect(loginPage, &LoginPage::loginSubmitted, this, &MainWindow::handleLoginSubmitted);
     connect(loginPage, &LoginPage::passwordResetRequested, this, &MainWindow::showPasswordResetPage);
-    connect(loginPage, &LoginPage::backRequested,          this, &MainWindow::showLandingPage);
+    connect(loginPage, &LoginPage::backRequested, this, &MainWindow::showLandingPage);
 
     // ── Password reset ────────────────────────────────────────────────────
     connect(passwordResetPage, &PasswordResetPage::passwordResetSubmitted,
@@ -89,12 +90,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             this, &MainWindow::showMechanicSearchPage);
 
     connect(mechanicSearchPage, &MechanicSearchPage::backRequested,
-            this, [this]() { showSymptomFormPage(); });
+            this, [this]()
+            { showSymptomFormPage(); });
     connect(mechanicSearchPage, &MechanicSearchPage::mechanicSelected,
             this, &MainWindow::showBookAppointmentPage);
 
     connect(bookAppointmentPage, &BookAppointmentPage::backRequested,
-            this, [this]() { showMechanicSearchPage(pendingFormId_, pendingVehicleId_); });
+            this, [this]()
+            { showMechanicSearchPage(pendingFormId_, pendingVehicleId_); });
     connect(bookAppointmentPage, &BookAppointmentPage::appointmentBooked,
             this, &MainWindow::showPostLoginPage);
 
@@ -116,9 +119,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     // ── Auth service ──────────────────────────────────────────────────────
     connect(authService, &AuthService::registerSuccessful, this, &MainWindow::handleRegisterSuccess);
-    connect(authService, &AuthService::registerFailed,     signUpPage, &SignUpPage::setErrorMessage);
-    connect(authService, &AuthService::loginSuccessful,    this, &MainWindow::handleLoginSuccess);
-    connect(authService, &AuthService::loginFailed,        loginPage, &LoginPage::showErrorMessages);
+    connect(authService, &AuthService::registerFailed, signUpPage, &SignUpPage::setErrorMessage);
+    connect(authService, &AuthService::loginSuccessful, this, &MainWindow::handleLoginSuccess);
+    connect(authService, &AuthService::loginFailed, loginPage, &LoginPage::showErrorMessages);
     connect(networkManager, &TorqueNetworkManager::globalErrorOccurred,
             this, &MainWindow::handleGlobalError);
 }
@@ -153,9 +156,12 @@ void MainWindow::showPasswordResetPage()
 
 void MainWindow::showPostLoginPage()
 {
-    if (currentUserRole_ == UserRole::MECHANIC) {
+    if (currentUserRole_ == UserRole::MECHANIC)
+    {
         showMechanicDashboard();
-    } else {
+    }
+    else
+    {
         stack->setCurrentIndex(HomeIndex);
     }
 }
@@ -186,14 +192,16 @@ void MainWindow::handleSignUpSubmitted(const SignUpData &data)
 {
     signUpPage->setErrorMessage(QString());
 
-    if (data.password != data.confirmPassword) {
+    if (data.password != data.confirmPassword)
+    {
         signUpPage->setErrorMessage(tr("Passwords do not match."));
         return;
     }
 
     const QString fullName =
         QString("%1 %2").arg(data.fname.trimmed(), data.lname.trimmed()).trimmed();
-    if (fullName.isEmpty() || data.email.trimmed().isEmpty() || data.password.isEmpty()) {
+    if (fullName.isEmpty() || data.email.trimmed().isEmpty() || data.password.isEmpty())
+    {
         signUpPage->setErrorMessage(tr("Name, email, and password are required."));
         return;
     }
@@ -218,7 +226,8 @@ void MainWindow::handleSignUpSubmitted(const SignUpData &data)
 void MainWindow::handleLoginSubmitted(const QString &email, const QString &password)
 {
     loginPage->showErrorMessages(QString());
-    if (email.trimmed().isEmpty() || password.isEmpty()) {
+    if (email.trimmed().isEmpty() || password.isEmpty())
+    {
         loginPage->showErrorMessages(tr("Email and password are required."));
         return;
     }
@@ -228,8 +237,9 @@ void MainWindow::handleLoginSubmitted(const QString &email, const QString &passw
 void MainWindow::handleRegisterSuccess(const AuthResult &result)
 {
     signUpPage->setErrorMessage(QString());
-    if (result.session.has_value()) {
-        currentUserId_   = result.session->userId;
+    if (result.session.has_value())
+    {
+        currentUserId_ = result.session->userId;
         currentUserRole_ = result.session->role;
         profilePage->setCurrentUser(currentUserId_, currentUserRole_);
     }
@@ -239,8 +249,9 @@ void MainWindow::handleRegisterSuccess(const AuthResult &result)
 void MainWindow::handleLoginSuccess(const AuthResult &result)
 {
     loginPage->showErrorMessages(QString());
-    if (result.session.has_value()) {
-        currentUserId_   = result.session->userId;
+    if (result.session.has_value())
+    {
+        currentUserId_ = result.session->userId;
         currentUserRole_ = result.session->role;
         profilePage->setCurrentUser(currentUserId_, currentUserRole_);
     }
@@ -250,19 +261,21 @@ void MainWindow::handleLoginSuccess(const AuthResult &result)
 void MainWindow::handleLogoutRequested()
 {
     networkManager->clearAuthToken();
-    currentUserId_   = -1;
+    currentUserId_ = -1;
     currentUserRole_ = UserRole::CUSTOMER;
     showLandingPage();
 }
 
 void MainWindow::handleGlobalError(int statusCode, const QString &message)
 {
-    if (statusCode == 401) {
+    if (statusCode == 401)
+    {
         showLoginPage();
         loginPage->showErrorMessages(message);
         return;
     }
-    if (stack->currentIndex() == SignUpIndex) {
+    if (stack->currentIndex() == SignUpIndex)
+    {
         signUpPage->setErrorMessage(message);
         return;
     }
@@ -288,7 +301,7 @@ void MainWindow::showSymptomFormPage()
 
 void MainWindow::showMechanicSearchPage(SymptomFormId formId, VehicleId vehicleId)
 {
-    pendingFormId_    = formId;
+    pendingFormId_ = formId;
     pendingVehicleId_ = vehicleId;
     mechanicSearchPage->setContext(currentUserId_, formId, vehicleId);
     mechanicSearchPage->loadPage();
