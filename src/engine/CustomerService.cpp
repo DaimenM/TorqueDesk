@@ -373,7 +373,7 @@ AuthenticatedUserDTO CustomerService::createCustomerProfile(const CustomerCreate
 	rec.name = profile.fullName;
 	rec.email = profile.email;
 	rec.passwordHash = hashPassword(profile.passwordHash);
-	rec.role = UserRole::CUSTOMER;
+	rec.role = profile.role;
 	rec.createdAt = profile.createdAt;
 	rec.phone = profile.phone;
 
@@ -388,7 +388,7 @@ AuthenticatedUserDTO CustomerService::createCustomerProfile(const CustomerCreate
 	authUser.userId = userId;
 	authUser.email = profile.email;
 	authUser.fullName = profile.fullName;
-	authUser.role = UserRole::CUSTOMER;
+	authUser.role = profile.role;
 
 	return authUser;
 }

@@ -7,6 +7,7 @@
 #include "MechanicService.h"
 #include <stdexcept>
 #include <nlohmann/json.hpp>
+#include <iostream>
 
 using json = nlohmann::json;
 
@@ -15,13 +16,14 @@ MechanicService::MechanicService(DatabaseManager& db) : db(db){}
 MechanicService::~MechanicService() = default;
 
 MechanicId MechanicService::createMechanicProfile(UserId userId, const MechanicCreate& profile){
+    std::cout << "Creating mechanic profile for userId: " << userId << std::endl;
     auto user = db.getUserRecordById(userId);
     if (!user.has_value()){
         throw std::runtime_error("user not found");
     }
 
     if (user -> role != UserRole::MECHANIC){
-        throw std::runtime_error("User if not a mechanic");
+        throw std::runtime_error("User is not a mechanic");
     }
 
     // check existing profile to avoid duplicates

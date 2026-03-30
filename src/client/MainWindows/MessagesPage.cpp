@@ -19,6 +19,7 @@
 #include <QFont>
 #include <QFrame>
 #include <QScrollBar>
+#include <QTimer>
 
 MessagesPage::MessagesPage(ChatService *chatService, QWidget *parent)
     : QWidget(parent), m_chatService(chatService)
@@ -32,6 +33,14 @@ MessagesPage::MessagesPage(ChatService *chatService, QWidget *parent)
             this, &MessagesPage::onThreadLoaded);
     connect(m_chatService, &ChatService::messageSent,
             this, &MessagesPage::onMessageSent);
+
+    // Poll active thread every 2 seconds
+    m_pollTimer = new QTimer(this);
+    m_pollTimer->setInterval(2000);
+    connect(m_pollTimer, &QTimer::timeout, this, [this]() {
+        if (!m_activeConversationId.isEmpty())
+            m_chatService->loadThread(m_activeConversationId);
+    });
 }
 
 MessagesPage::~MessagesPage() = default;
@@ -144,6 +153,8 @@ void MessagesPage::buildUI(){
 }
 
 void MessagesPage::loadConversations(){
+    m_pollTimer->stop();
+    m_activeConversationId.clear();
     m_conversationList->clear();
     setThreadVisible(false);
     m_chatService->loadConversations();
@@ -155,6 +166,7 @@ void MessagesPage::onConversationSelected(QListWidgetItem *item){
     m_activeConversationId = id;
     clearThread();
     m_chatService->loadThread(id);
+    m_pollTimer->start();
 }
 
 void MessagesPage::onSendClicked(){
@@ -170,7 +182,7 @@ void MessagesPage::onConversationsLoaded(const QJsonArray &conversations){
     m_conversationList -> clear();
     for (const QJsonValue &val : conversations){
         const QJsonObject obj = val.toObject();
-        const QString id      = obj["id"].toString();
+        const QString id      = QString::number(obj["id"].toInt());
         const QString name    = obj["participantName"].toString(tr("Unknown"));
         const QString preview = obj["lastMessage"].toString();
 

@@ -9,6 +9,7 @@
 #include <QString>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QTimer>
 
 class QVBoxLayout;
 class QHBoxLayout;
@@ -61,6 +62,7 @@ private:
     QLineEdit *m_messageInput = nullptr;
     QPushButton *m_sendButton = nullptr, *m_backButton = nullptr;
     QStackedWidget *m_rightStack = nullptr;
+    QTimer *m_pollTimer = nullptr;
 };
 
 
