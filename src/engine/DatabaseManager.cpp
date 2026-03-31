@@ -277,13 +277,13 @@ static void seedDefaultMechanics(SQLite::Database &db)
 
     std::vector<Seed> seeds = {
         {"Mike Johnson",     "seed.mike@torquedesk.dev",    "555-0101",
-         "Mike Johnson",     "Mike's Auto Repair",           85.0, "Engine,Transmission"},
+         "Mike Johnson",     "Mike's Auto Repair",           85.0, "[\"Engine\",\"Transmission\"]"},
         {"Sarah Chen",       "seed.sarah@torquedesk.dev",   "555-0102",
-         "Sarah Chen",       "Quick Fix Garage",             75.0, "Brakes,Suspension,Tires"},
+         "Sarah Chen",       "Quick Fix Garage",             75.0, "[\"Brakes\",\"Suspension\",\"Tires\"]"},
         {"David Williams",   "seed.david@torquedesk.dev",   "555-0103",
-         "David Williams",   "Elite Motors",                110.0, "Electrical,Diagnostics,Performance"},
+         "David Williams",   "Elite Motors",                110.0, "[\"Electrical\",\"Diagnostics\",\"Performance\"]"},
         {"Jessica Martinez", "seed.jessica@torquedesk.dev", "555-0104",
-         "Jessica Martinez", "Budget Auto Care",             60.0, "Oil Change,Maintenance,Brakes"},
+         "Jessica Martinez", "Budget Auto Care",             60.0, "[\"Oil Change\",\"Maintenance\",\"Brakes\"]"},
     };
 
     for (const auto &s : seeds)
