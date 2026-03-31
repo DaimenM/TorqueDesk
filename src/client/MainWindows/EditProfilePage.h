@@ -10,7 +10,6 @@
 class QLineEdit;
 class QLabel;
 class QPushButton;
-class QSpinBox;
 class TorqueNetworkManager;
 
 class EditProfilePage : public QWidget {
@@ -34,8 +33,6 @@ private slots:
     void onSaveReply();
     void onMechanicLoadReply();
     void onMechanicSaveReply();
-    void onVehicleLoadReply();
-    void onVehicleSaveReply();
     void onSaveClicked();
 
 private:
@@ -49,7 +46,6 @@ private:
     UserId  m_userId     = -1;
     QString m_role;
     QString m_mechanicId; // real mechanic table ID — needed for PATCH /mechanics/{id}
-    QString m_vehicleId;  // real vehicle table ID  — needed for PATCH /vehicles/{id}
 
     // ── Common fields (CustomerProfileUpdate) ─────────────────────────────
     QLineEdit *m_firstNameEdit = nullptr;
@@ -62,14 +58,6 @@ private:
     QLineEdit *m_shopNameEdit    = nullptr;
     QLineEdit *m_hourlyRateEdit  = nullptr;
     QLineEdit *m_specialtiesEdit = nullptr;
-
-    // ── Customer-only vehicle section (VehicleDTO) ────────────────────────
-    QWidget   *m_vehicleSection = nullptr;
-    QLineEdit *m_vinEdit        = nullptr;
-    QLineEdit *m_makeEdit       = nullptr;
-    QLineEdit *m_modelEdit      = nullptr;
-    QSpinBox  *m_yearSpin       = nullptr;
-    QSpinBox  *m_mileageSpin    = nullptr;
 
     // ── Status / action widgets ───────────────────────────────────────────
     QLabel      *m_errorLabel  = nullptr;

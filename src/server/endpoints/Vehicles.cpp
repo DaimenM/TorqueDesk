@@ -20,6 +20,10 @@ VehiclesHandler::handle(const http::request<http::string_body> &req,
     // /vehicles/{id}  —  GET, PATCH, DELETE
     if (path_parts.size() == 2)
     {
+        if (!auth.has_value())
+            co_return http_utils::make_error(http::status::unauthorized,
+                                             "Authentication required", ver, ka);
+
         VehicleId id = http_utils::parse_int(path_parts[1]);
         if (id < 0)
             co_return http_utils::make_error(http::status::bad_request,
@@ -30,9 +34,9 @@ VehiclesHandler::handle(const http::request<http::string_body> &req,
         case http::verb::get:
             co_return co_await getVehicle(id, ver, ka, ctx, pool);
         case http::verb::patch:
-            co_return co_await updateVehicle(id, req, ver, ka, ctx, pool);
+            co_return co_await updateVehicle(id, req, ver, ka, ctx, pool, auth->userId);
         case http::verb::delete_:
-            co_return co_await deleteVehicle(id, ver, ka, ctx, pool);
+            co_return co_await deleteVehicle(id, ver, ka, ctx, pool, auth->userId);
         default:
             co_return http_utils::make_error(http::status::method_not_allowed,
                                              "Method not allowed", ver, ka);
@@ -108,7 +112,8 @@ net::awaitable<http::response<http::string_body>>
 VehiclesHandler::updateVehicle(VehicleId id,
                                const http::request<http::string_body> &req,
                                unsigned ver, bool ka,
-                               ServiceContext &ctx, net::thread_pool &pool)
+                               ServiceContext &ctx, net::thread_pool &pool,
+                               UserId requesterUserId)
 {
     json body;
     bool parseOk = true;
@@ -125,16 +130,57 @@ VehiclesHandler::updateVehicle(VehicleId id,
                                          "Invalid JSON body", ver, ka);
 
     VehicleUpdate updates = body.get<VehicleUpdate>();
+    updates.customerId = requesterUserId;
 
-    bool ok = co_await net::co_spawn(
+    struct Result
+    {
+        bool ok{false};
+        std::string error;
+        bool badRequest{false};
+        bool forbidden{false};
+        bool notFound{false};
+    };
+
+    auto res = co_await net::co_spawn(
         pool,
-        [&ctx, id, updates]() -> net::awaitable<bool>
+        [&ctx, id, updates]() -> net::awaitable<Result>
         {
-            co_return ctx.customerService.updateVehicle(id, updates);
+            Result r;
+            try
+            {
+                r.ok = ctx.customerService.updateVehicle(id, updates);
+            }
+            catch (const std::invalid_argument &e)
+            {
+                r.error = e.what();
+                r.badRequest = true;
+            }
+            catch (const std::runtime_error &e)
+            {
+                r.error = e.what();
+                const std::string msg = r.error;
+                if (msg.find("does not own vehicle") != std::string::npos)
+                    r.forbidden = true;
+                else if (msg.find("not found") != std::string::npos)
+                    r.notFound = true;
+            }
+            catch (const std::exception &e)
+            {
+                r.error = e.what();
+            }
+            co_return r;
         },
         net::use_awaitable);
 
-    if (!ok)
+    if (res.badRequest)
+        co_return http_utils::make_error(http::status::bad_request, res.error, ver, ka);
+    if (res.forbidden)
+        co_return http_utils::make_error(http::status::forbidden, res.error, ver, ka);
+    if (res.notFound)
+        co_return http_utils::make_error(http::status::not_found, res.error, ver, ka);
+    if (!res.error.empty() && !res.ok)
+        co_return http_utils::make_error(http::status::internal_server_error, res.error, ver, ka);
+    if (!res.ok)
         co_return http_utils::make_error(http::status::internal_server_error,
                                          "Failed to update vehicle", ver, ka);
 
@@ -145,17 +191,57 @@ VehiclesHandler::updateVehicle(VehicleId id,
 // DELETE /vehicles/{id}
 net::awaitable<http::response<http::string_body>>
 VehiclesHandler::deleteVehicle(VehicleId id, unsigned ver, bool ka,
-                               ServiceContext &ctx, net::thread_pool &pool)
+                               ServiceContext &ctx, net::thread_pool &pool,
+                               UserId requesterUserId)
 {
-    bool ok = co_await net::co_spawn(
+    struct Result
+    {
+        bool ok{false};
+        std::string error;
+        bool forbidden{false};
+        bool notFound{false};
+    };
+
+    auto res = co_await net::co_spawn(
         pool,
-        [&ctx, id]() -> net::awaitable<bool>
+        [&ctx, id, requesterUserId]() -> net::awaitable<Result>
         {
-            co_return ctx.customerService.removeVehicle(id);
+            Result r;
+            try
+            {
+                const VehicleDTO vehicle = ctx.customerService.getVehicle(id);
+                if (vehicle.ownerId != requesterUserId)
+                {
+                    r.error = "Forbidden";
+                    r.forbidden = true;
+                    co_return r;
+                }
+                r.ok = ctx.customerService.removeVehicle(id);
+            }
+            catch (const std::runtime_error &e)
+            {
+                r.error = e.what();
+                if (r.error.find("not found") != std::string::npos)
+                    r.notFound = true;
+            }
+            catch (const std::exception &e)
+            {
+                r.error = e.what();
+            }
+            co_return r;
         },
         net::use_awaitable);
 
-    if (!ok)
+    if (res.forbidden)
+        co_return http_utils::make_error(http::status::forbidden,
+                                         "Forbidden", ver, ka);
+    if (res.notFound)
+        co_return http_utils::make_error(http::status::not_found,
+                                         res.error, ver, ka);
+    if (!res.error.empty() && !res.ok)
+        co_return http_utils::make_error(http::status::internal_server_error,
+                                         res.error, ver, ka);
+    if (!res.ok)
         co_return http_utils::make_error(http::status::internal_server_error,
                                          "Failed to delete vehicle", ver, ka);
 

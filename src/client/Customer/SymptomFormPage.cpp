@@ -11,6 +11,9 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -85,7 +88,6 @@ void SymptomFormPage::loadPage()
     vehicles_.clear();
 
     loadVehicles();
-    checkExistingForms();
 }
 
 void SymptomFormPage::loadVehicles()
@@ -94,7 +96,10 @@ void SymptomFormPage::loadVehicles()
         QString("/users/%1/vehicles").arg(userId_));
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError) return;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+            return;
+        }
 
         auto doc = QJsonDocument::fromJson(reply->readAll());
         auto arr = doc.array();
@@ -115,6 +120,40 @@ void SymptomFormPage::loadVehicles()
                     .arg(dto.year),
                 QVariant::fromValue(static_cast<qint64>(dto.vehicleId)));
         }
+
+        if (vehicles_.empty()) {
+            QMessageBox msg(this);
+            msg.setWindowTitle(tr("No Vehicles"));
+            msg.setIcon(QMessageBox::Information);
+            msg.setText(tr("You don't have any vehicles saved! Add one to your profile to create a symptom form."));
+
+            auto *homeButton = msg.addButton(tr("Home"), QMessageBox::RejectRole);
+            auto *addVehicleButton = msg.addButton(tr("Add Vehicle"), QMessageBox::AcceptRole);
+            Q_UNUSED(homeButton);
+
+            msg.adjustSize();
+            QScreen *screen = QGuiApplication::screenAt(mapToGlobal(rect().center()));
+            if (!screen) {
+                screen = QGuiApplication::primaryScreen();
+            }
+            if (screen) {
+                const QRect available = screen->availableGeometry();
+                const QSize size = msg.sizeHint();
+                msg.move(available.center().x() - size.width() / 2,
+                         available.center().y() - size.height() / 2);
+            }
+
+            msg.exec();
+
+            if (msg.clickedButton() == addVehicleButton) {
+                emit addVehicleRequested();
+            } else {
+                emit backRequested();
+            }
+            return;
+        }
+
+        checkExistingForms();
     });
 }
 

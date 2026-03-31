@@ -27,7 +27,6 @@ public:
 private slots:
     void onProfileLoaded();
     void onMechanicLoaded();
-    void onVehicleLoaded();
 
 private:
     void showOverview();
@@ -53,14 +52,6 @@ private:
     QLabel  *m_shopNameValue     = nullptr;
     QLabel  *m_hourlyRateValue   = nullptr;
     QLabel  *m_specialtiesValue  = nullptr;
-
-    // Customer vehicle
-    QWidget *m_vehicleSection = nullptr;
-    QLabel  *m_vinValue       = nullptr;
-    QLabel  *m_makeValue      = nullptr;
-    QLabel  *m_modelValue     = nullptr;
-    QLabel  *m_yearValue      = nullptr;
-    QLabel  *m_mileageValue   = nullptr;
 
     QPushButton *m_editButton = nullptr;
     QPushButton *m_backButton = nullptr;

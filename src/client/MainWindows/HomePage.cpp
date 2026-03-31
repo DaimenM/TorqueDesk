@@ -12,9 +12,10 @@
 HomePage::HomePage(QWidget *parent)
     : QWidget(parent),
       titleLabel(nullptr),
-        findMechanicButton(nullptr),
+                        findMechanicButton(nullptr),
       jobDoneButton(nullptr),
       messagesButton(nullptr),
+                        vehiclesButton(nullptr),
       logoutButton(nullptr),
       profileButton(nullptr)
 {
@@ -37,18 +38,21 @@ HomePage::HomePage(QWidget *parent)
         findMechanicButton = new QPushButton(tr("Find a Mechanic"), this);
         jobDoneButton = new QPushButton(tr("View Jobs"), this);
         messagesButton = new QPushButton(tr("Messages"), this);
+        vehiclesButton = new QPushButton(tr("Vehicles"), this);
         logoutButton = new QPushButton(tr("Log Out"), this);
         profileButton = new QPushButton(tr("Profile"), this);
 
         findMechanicButton->setMinimumHeight(40);
         jobDoneButton->setMinimumHeight(40);
         messagesButton->setMinimumHeight(40);
+        vehiclesButton->setMinimumHeight(40);
         logoutButton->setMinimumHeight(30);
         profileButton->setMinimumHeight(40);
 
         mainLayout->addWidget(findMechanicButton);
         mainLayout->addWidget(jobDoneButton);
         mainLayout->addWidget(messagesButton);
+        mainLayout->addWidget(vehiclesButton);
         mainLayout->addWidget(profileButton);
 
         mainLayout->addStretch(1);
@@ -62,6 +66,8 @@ HomePage::HomePage(QWidget *parent)
                 this, &HomePage::jobDoneRequested);
         connect(messagesButton, &QPushButton::clicked,
                 this, &HomePage::messagesRequested);
+        connect(vehiclesButton, &QPushButton::clicked,
+                this, &HomePage::vehiclesRequested);
         connect(logoutButton, &QPushButton::clicked,
                 this, &HomePage::logoutRequested);
         connect(profileButton, &QPushButton::clicked,

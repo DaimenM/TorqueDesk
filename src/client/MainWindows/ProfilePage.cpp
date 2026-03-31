@@ -91,40 +91,6 @@ ProfilePage::ProfilePage(TorqueNetworkManager *network, QWidget *parent)
     m_mechanicSection->setVisible(false);
     ol->addWidget(m_mechanicSection);
 
-    // Customer vehicle section
-    m_vehicleSection = new QWidget(m_overviewPage);
-    auto *vehOuter   = new QVBoxLayout(m_vehicleSection);
-    vehOuter->setContentsMargins(0, 0, 0, 0);
-    vehOuter->setSpacing(10);
-
-    auto *vehSep = new QFrame(m_vehicleSection);
-    vehSep->setFrameShape(QFrame::HLine);
-    vehSep->setFrameShadow(QFrame::Sunken);
-    vehOuter->addWidget(vehSep);
-
-    auto *vehTitle = new QLabel(tr("Your Vehicle"), m_vehicleSection);
-    QFont vf = vehTitle->font();
-    vf.setBold(true);
-    vehTitle->setFont(vf);
-    vehOuter->addWidget(vehTitle);
-
-    auto *vehForm = new QFormLayout();
-    vehForm->setContentsMargins(0, 0, 0, 0);
-    vehForm->setSpacing(10);
-    m_vinValue     = new QLabel(m_vehicleSection);
-    m_makeValue    = new QLabel(m_vehicleSection);
-    m_modelValue   = new QLabel(m_vehicleSection);
-    m_yearValue    = new QLabel(m_vehicleSection);
-    m_mileageValue = new QLabel(m_vehicleSection);
-    vehForm->addRow(tr("VIN"),     m_vinValue);
-    vehForm->addRow(tr("Make"),    m_makeValue);
-    vehForm->addRow(tr("Model"),   m_modelValue);
-    vehForm->addRow(tr("Year"),    m_yearValue);
-    vehForm->addRow(tr("Mileage"), m_mileageValue);
-    vehOuter->addLayout(vehForm);
-    m_vehicleSection->setVisible(false);
-    ol->addWidget(m_vehicleSection);
-
     ol->addSpacing(8);
 
     m_editButton = new QPushButton(tr("Edit Profile"), m_overviewPage);
@@ -192,7 +158,6 @@ void ProfilePage::fetchOverviewData()
     m_emailValue->setText(tr("Loading..."));
     m_phoneValue->setText(tr("Loading..."));
     m_mechanicSection->setVisible(false);
-    m_vehicleSection->setVisible(false);
 
     // Always fetch common user fields
     QNetworkReply *reply = m_network->get(QString("/users/%1").arg(m_userId));
@@ -202,9 +167,6 @@ void ProfilePage::fetchOverviewData()
     if (m_userRole == UserRole::MECHANIC) {
         QNetworkReply *mReply = m_network->get(QString("/mechanics/%1").arg(m_userId));
         connect(mReply, &QNetworkReply::finished, this, &ProfilePage::onMechanicLoaded);
-    } else {
-        QNetworkReply *vReply = m_network->get(QString("/users/%1/vehicles").arg(m_userId));
-        connect(vReply, &QNetworkReply::finished, this, &ProfilePage::onVehicleLoaded);
     }
 }
 
@@ -258,26 +220,4 @@ void ProfilePage::onMechanicLoaded()
     setField(m_specialtiesValue, specList.join(", "));
 
     m_mechanicSection->setVisible(true);
-}
-
-void ProfilePage::onVehicleLoaded()
-{
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
-    if (reply->error() != QNetworkReply::NoError) return;
-
-    const QJsonArray vehicles = QJsonDocument::fromJson(reply->readAll()).array();
-    qDebug() << "Vehicle overview JSON:" << vehicles;
-    if (vehicles.isEmpty()) return;
-
-    const QJsonObject v = vehicles.first().toObject();
-    setField(m_vinValue,     v["vin"].toString());
-    setField(m_makeValue,    v["make"].toString());
-    setField(m_modelValue,   v["model"].toString());
-    setField(m_yearValue,    QString::number(v["year"].toInt()));
-    setField(m_mileageValue, QString::number(v["mileage"].toInt()) + " km");
-
-    m_vehicleSection->setVisible(true);
 }

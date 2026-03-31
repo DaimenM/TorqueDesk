@@ -3,11 +3,9 @@
  *
  * Loads  GET   /users/{id}          → common fields (fullName, email, phone)
  *        GET   /mechanics/{userId}  → mechanic fields (mechanicId == userId)
- *        GET   /users/{id}/vehicles → customer vehicle fields
  *
  * Saves  PATCH /users/{id}          → common fields
  *        PATCH /mechanics/{userId}  → mechanic fields (mechanicId == userId)
- *        PATCH /vehicles/{vehicleId} or POST /users/{id}/vehicles
  */
 
 #include "EditProfilePage.h"
@@ -19,7 +17,6 @@
 #include <QLineEdit>
 #include <QLabel>
 #include <QPushButton>
-#include <QSpinBox>
 #include <QFont>
 #include <QFrame>
 #include <QNetworkReply>
@@ -134,53 +131,6 @@ void EditProfilePage::buildUI()
     m_mechanicSection->setVisible(false);
     rootLayout->addWidget(m_mechanicSection);
 
-    // ── Customer vehicle section ──────────────────────────────────────────
-    m_vehicleSection = new QWidget(this);
-    auto *vehLayout  = new QVBoxLayout(m_vehicleSection);
-    vehLayout->setContentsMargins(0, 0, 0, 0);
-    vehLayout->setSpacing(10);
-
-    auto *vehSep = new QFrame(m_vehicleSection);
-    vehSep->setFrameShape(QFrame::HLine);
-    vehSep->setFrameShadow(QFrame::Sunken);
-    vehLayout->addWidget(vehSep);
-
-    auto *vehTitle = new QLabel(tr("Your Vehicle"), m_vehicleSection);
-    QFont vf = vehTitle->font();
-    vf.setBold(true);
-    vehTitle->setFont(vf);
-    vehLayout->addWidget(vehTitle);
-
-    auto *vehForm = new QFormLayout();
-    vehForm->setSpacing(10);
-
-    m_vinEdit = new QLineEdit(m_vehicleSection);
-    m_vinEdit->setPlaceholderText(tr("17-character VIN"));
-    m_vinEdit->setMaxLength(17);
-
-    m_makeEdit = new QLineEdit(m_vehicleSection);
-    m_makeEdit->setPlaceholderText(tr("e.g. Toyota"));
-
-    m_modelEdit = new QLineEdit(m_vehicleSection);
-    m_modelEdit->setPlaceholderText(tr("e.g. Camry"));
-
-    m_yearSpin = new QSpinBox(m_vehicleSection);
-    m_yearSpin->setRange(1900, 2100);
-    m_yearSpin->setValue(2020);
-
-    m_mileageSpin = new QSpinBox(m_vehicleSection);
-    m_mileageSpin->setRange(0, 9999999);
-    m_mileageSpin->setSuffix(tr(" km"));
-
-    vehForm->addRow(tr("VIN"),     m_vinEdit);
-    vehForm->addRow(tr("Make"),    m_makeEdit);
-    vehForm->addRow(tr("Model"),   m_modelEdit);
-    vehForm->addRow(tr("Year"),    m_yearSpin);
-    vehForm->addRow(tr("Mileage"), m_mileageSpin);
-    vehLayout->addLayout(vehForm);
-    m_vehicleSection->setVisible(false);
-    rootLayout->addWidget(m_vehicleSection);
-
     // Save button
     rootLayout->addStretch();
     m_saveButton = new QPushButton(tr("Save Changes"), this);
@@ -200,7 +150,6 @@ void EditProfilePage::loadProfile()
 {
     showError(QString());
     m_statusLabel->setVisible(false);
-    m_vehicleId.clear();
     setFormEnabled(false);
 
     if (m_userId <= 0) {
@@ -217,9 +166,6 @@ void EditProfilePage::loadProfile()
         // mechanicId == userId in this backend
         QNetworkReply *mReply = m_network->get(QString("/mechanics/%1").arg(m_userId));
         connect(mReply, &QNetworkReply::finished, this, &EditProfilePage::onMechanicLoadReply);
-    } else {
-        QNetworkReply *vReply = m_network->get(QString("/users/%1/vehicles").arg(m_userId));
-        connect(vReply, &QNetworkReply::finished, this, &EditProfilePage::onVehicleLoadReply);
     }
 }
 
@@ -232,12 +178,6 @@ void EditProfilePage::clearForm()
     m_shopNameEdit->clear();
     m_hourlyRateEdit->clear();
     m_specialtiesEdit->clear();
-    m_vinEdit->clear();
-    m_makeEdit->clear();
-    m_modelEdit->clear();
-    m_yearSpin->setValue(2020);
-    m_mileageSpin->setValue(0);
-    m_vehicleId.clear();
     m_errorLabel->setVisible(false);
     m_statusLabel->setVisible(false);
 }
@@ -281,7 +221,6 @@ void EditProfilePage::onLoadReply()
 
     const bool isMechanic = (m_role == "mechanic");
     m_mechanicSection->setVisible(isMechanic);
-    m_vehicleSection->setVisible(!isMechanic);
 }
 
 void EditProfilePage::onMechanicLoadReply()
@@ -315,35 +254,6 @@ void EditProfilePage::onMechanicLoadReply()
     m_specialtiesEdit->setText(specList.join(", "));
 }
 
-void EditProfilePage::onVehicleLoadReply()
-{
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
-        showError(extractErrorMessage(body, tr("Failed to load vehicle details.")));
-        return;
-    }
-
-    const QJsonArray vehicles = QJsonDocument::fromJson(body).array();
-    qDebug() << "Vehicle load reply:" << vehicles;
-    if (vehicles.isEmpty()) return;
-
-    const QJsonObject v = vehicles.first().toObject();
-    // vehicleId field name from VehicleDTO
-    m_vehicleId = QString::number(v["vehicleId"].toInt());
-
-    m_vinEdit->setText(v["vin"].toString());
-    m_makeEdit->setText(v["make"].toString());
-    m_modelEdit->setText(v["model"].toString());
-    m_yearSpin->setValue(v["year"].toInt(2020));
-    m_mileageSpin->setValue(v["mileage"].toInt(0));
-}
-
 void EditProfilePage::onSaveClicked()
 {
     showError(QString());
@@ -364,8 +274,6 @@ void EditProfilePage::onSaveClicked()
 
     m_pendingSaveReplies = 1;
     if (m_role == "mechanic") {
-        ++m_pendingSaveReplies;
-    } else if (m_role == "customer") {
         ++m_pendingSaveReplies;
     }
     m_saveHadError = false;
@@ -405,26 +313,6 @@ void EditProfilePage::onSaveClicked()
         connect(mReply, &QNetworkReply::finished, this, &EditProfilePage::onMechanicSaveReply);
     }
 
-    // ── Save vehicle fields ───────────────────────────────────────────────
-    if (m_role == "customer") {
-        QJsonObject vBody;
-        vBody["vin"]     = m_vinEdit->text().trimmed();
-        vBody["make"]    = m_makeEdit->text().trimmed();
-        vBody["model"]   = m_modelEdit->text().trimmed();
-        vBody["year"]    = m_yearSpin->value();
-        vBody["mileage"] = m_mileageSpin->value();
-
-        const QString endpoint = m_vehicleId.isEmpty()
-            ? QString("/users/%1/vehicles").arg(m_userId)
-            : QString("/vehicles/%1").arg(m_vehicleId);
-
-        qDebug() << "Saving vehicle body to" << endpoint << ":" << vBody;
-
-        QNetworkReply *vReply = m_vehicleId.isEmpty()
-            ? m_network->post(endpoint, QJsonDocument(vBody).toJson(QJsonDocument::Compact))
-            : m_network->patch(endpoint, QJsonDocument(vBody).toJson(QJsonDocument::Compact));
-        connect(vReply, &QNetworkReply::finished, this, &EditProfilePage::onVehicleSaveReply);
-    }
 }
 
 void EditProfilePage::onSaveReply()
@@ -463,32 +351,6 @@ void EditProfilePage::onMechanicSaveReply()
     finalizeSaveReply();
 }
 
-void EditProfilePage::onVehicleSaveReply()
-{
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-    qDebug() << "Vehicle save response — status:" << status << "body:" << body;
-
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
-        m_saveHadError = true;
-        showError(extractErrorMessage(body, tr("Profile saved, but vehicle update failed.")));
-        finalizeSaveReply();
-        return;
-    }
-
-    // Store new vehicleId if we just POSTed a new vehicle
-    const QJsonObject v = QJsonDocument::fromJson(body).object();
-    const int newId = v["vehicleId"].toInt();
-    if (newId > 0)
-        m_vehicleId = QString::number(newId);
-
-    finalizeSaveReply();
-}
-
 // ── private helpers ───────────────────────────────────────────────────────
 
 void EditProfilePage::setFormEnabled(bool enabled)
@@ -500,11 +362,6 @@ void EditProfilePage::setFormEnabled(bool enabled)
     m_shopNameEdit->setEnabled(enabled);
     m_hourlyRateEdit->setEnabled(enabled);
     m_specialtiesEdit->setEnabled(enabled);
-    m_vinEdit->setEnabled(enabled);
-    m_makeEdit->setEnabled(enabled);
-    m_modelEdit->setEnabled(enabled);
-    m_yearSpin->setEnabled(enabled);
-    m_mileageSpin->setEnabled(enabled);
     m_saveButton->setEnabled(enabled);
 }
 

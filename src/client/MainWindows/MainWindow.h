@@ -15,6 +15,7 @@ class MechanicDashboardPage;
 class SymptomFormPage;
 class MechanicSearchPage;
 class BookAppointmentPage;
+class MyVehiclesPage;
 class TorqueNetworkManager;
 class AuthService;
 class ChatService;
@@ -40,6 +41,7 @@ private:
     SymptomFormPage       *symptomFormPage          = nullptr;
     MechanicSearchPage    *mechanicSearchPage       = nullptr;
     BookAppointmentPage   *bookAppointmentPage      = nullptr;
+    MyVehiclesPage        *myVehiclesPage            = nullptr;
 
     TorqueNetworkManager *networkManager  = nullptr;
     AuthService          *authService     = nullptr;
@@ -63,6 +65,7 @@ private:
         SymptomFormIndex        = 8,
         MechanicSearchIndex     = 9,
         BookAppointmentIndex    = 10,
+        VehiclesIndex           = 11,
     };
 
     void showLandingPage();
@@ -76,6 +79,7 @@ private:
     void showSymptomFormPage();
     void showMechanicSearchPage(SymptomFormId formId, VehicleId vehicleId);
     void showBookAppointmentPage(const MechanicDTO &mechanic);
+    void showVehiclesPage();
 
 private slots:
     void handleSignUpSubmitted(const SignUpData &data);

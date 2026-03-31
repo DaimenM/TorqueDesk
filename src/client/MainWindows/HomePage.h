@@ -24,6 +24,7 @@ public:
         void findMechanicRequested();
     void jobDoneRequested();
     void messagesRequested();
+    void vehiclesRequested();
     void logoutRequested();
     void profileViewRequested();
 
@@ -32,6 +33,7 @@ private:
     QPushButton *findMechanicButton      = nullptr;
     QPushButton *jobDoneButton          = nullptr;
     QPushButton *messagesButton         = nullptr;
+    QPushButton *vehiclesButton         = nullptr;
     QPushButton *logoutButton           = nullptr;
     QPushButton *profileButton          = nullptr;
 };

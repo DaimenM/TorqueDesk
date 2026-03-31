@@ -25,10 +25,6 @@ CustomerService::CustomerService(DatabaseManager *db, RatingEngine &ratingEngine
 
 VehicleId CustomerService::addVehicle(UserId customerId, const VehicleCreate &vehicle)
 {
-	if (!userExists(customerId))
-	{
-		throw std::runtime_error("addVehicle: customer not found");
-	}
 	// check vin??
 	auto user = db->getUserRecordById(customerId);
 	if (!user.has_value())
@@ -38,6 +34,10 @@ VehicleId CustomerService::addVehicle(UserId customerId, const VehicleCreate &ve
 	if (user->role != UserRole::CUSTOMER)
 	{
 		throw std::runtime_error("addVehicle: user is not a customer");
+	}
+
+	if(validator.validateVehicle(vehicle) == false){
+		throw std::invalid_argument("addVehicle: invalid vehicle payload");
 	}
 
 	VehicleRecord record{};

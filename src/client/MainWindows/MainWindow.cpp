@@ -18,6 +18,7 @@
 #include "../Customer/SymptomFormPage.h"
 #include "../Customer/MechanicSearchPage.h"
 #include "../Customer/BookAppointmentPage.h"
+#include "../Customer/MyVehiclesPage.h"
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
@@ -39,6 +40,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     symptomFormPage = new SymptomFormPage(networkManager, this);
     mechanicSearchPage = new MechanicSearchPage(networkManager, this);
     bookAppointmentPage = new BookAppointmentPage(networkManager, this);
+    myVehiclesPage = new MyVehiclesPage(networkManager, this);
 
     stack->addWidget(landingPage);           // 0 – LandingIndex
     stack->addWidget(signUpPage);            // 1 – SignUpIndex
@@ -51,6 +53,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     stack->addWidget(symptomFormPage);       // 8 – SymptomFormIndex
     stack->addWidget(mechanicSearchPage);    // 9 – MechanicSearchIndex
     stack->addWidget(bookAppointmentPage);   // 10 – BookAppointmentIndex
+    stack->addWidget(myVehiclesPage);        // 11 – VehiclesIndex
 
     stack->setCurrentIndex(LandingIndex);
 
@@ -82,12 +85,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             this, &MainWindow::showEditProfilePage);
     connect(homePage, &HomePage::findMechanicRequested,
             this, &MainWindow::showSymptomFormPage);
+    connect(homePage, &HomePage::vehiclesRequested,
+            this, &MainWindow::showVehiclesPage);
 
     // ── Booking flow ─────────────────────────────────────────────────────
     connect(symptomFormPage, &SymptomFormPage::backRequested,
             this, &MainWindow::showPostLoginPage);
     connect(symptomFormPage, &SymptomFormPage::formReady,
             this, &MainWindow::showMechanicSearchPage);
+    connect(symptomFormPage, &SymptomFormPage::addVehicleRequested,
+            this, &MainWindow::showVehiclesPage);
 
     connect(mechanicSearchPage, &MechanicSearchPage::backRequested,
             this, [this]()
@@ -108,6 +115,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     // ── Profile — back goes to the right home per role ────────────────────
     connect(profilePage, &ProfilePage::backRequested,
             this, &MainWindow::showPostLoginPage);
+    connect(myVehiclesPage, &MyVehiclesPage::backRequested,
+            this, [this]() {
+                stack->setCurrentIndex(HomeIndex);
+            });
 
     // ── Mechanic dashboard ────────────────────────────────────────────────
     connect(mechanicDashboardPage, &MechanicDashboardPage::backRequested,
@@ -215,12 +226,7 @@ void MainWindow::handleSignUpSubmitted(const SignUpData &data)
                                  isMechanic,
                                  data.shopName.trimmed().toStdString(),
                                  data.hourlyRate.trimmed().toStdString(),
-                                 data.specialties.trimmed().toStdString(),
-                                 data.vin.trimmed().toStdString(),
-                                 data.make.trimmed().toStdString(),
-                                 data.model.trimmed().toStdString(),
-                                 data.year,
-                                 data.mileage);
+                                 data.specialties.trimmed().toStdString());
 }
 
 void MainWindow::handleLoginSubmitted(const QString &email, const QString &password)
@@ -313,4 +319,11 @@ void MainWindow::showBookAppointmentPage(const MechanicDTO &mechanic)
     bookAppointmentPage->setContext(currentUserId_, pendingVehicleId_,
                                     pendingFormId_, mechanic);
     stack->setCurrentIndex(BookAppointmentIndex);
+}
+
+void MainWindow::showVehiclesPage()
+{
+    myVehiclesPage->setUserId(currentUserId_);
+    myVehiclesPage->loadPage();
+    stack->setCurrentIndex(VehiclesIndex);
 }

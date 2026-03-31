@@ -24,6 +24,7 @@ public:
 
 signals:
     void backRequested();
+    void addVehicleRequested();
     void formReady(SymptomFormId formId, VehicleId vehicleId);
 
 private slots:

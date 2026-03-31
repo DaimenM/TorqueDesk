@@ -55,12 +55,7 @@ void AuthService::registerAccount(const std::string &fullName, const std::string
                                   bool isMechanic,
                                   const std::string &shopName,
                                   const std::string &hourlyRate,
-                                  const std::string &specialties,
-                                  const std::string &vin,
-                                  const std::string &make,
-                                  const std::string &model,
-                                  int year,
-                                  int mileage)
+                                  const std::string &specialties)
 {
     json j;
     j["fullName"] = fullName;
@@ -88,17 +83,6 @@ void AuthService::registerAccount(const std::string &fullName, const std::string
                 specsArray.push_back(token.substr(start, end - start + 1));
         }
         j["specialties"] = specsArray;
-
-    } else {
-        // Attach vehicle to the registration payload so the server
-        // can create it in the same transaction
-        json vehicle;
-        vehicle["vin"]     = vin;
-        vehicle["make"]    = make;
-        vehicle["model"]   = model;
-        vehicle["year"]    = year;
-        vehicle["mileage"] = mileage;
-        j["vehicle"] = vehicle;
     }
 
     QByteArray body = QByteArray::fromStdString(j.dump());

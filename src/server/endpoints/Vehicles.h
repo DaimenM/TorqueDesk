@@ -29,12 +29,14 @@ private:
   net::awaitable<http::response<http::string_body>>
   updateVehicle(VehicleId id, const http::request<http::string_body> &req,
                 unsigned ver, bool ka,
-                ServiceContext &ctx, net::thread_pool &pool);
+                ServiceContext &ctx, net::thread_pool &pool,
+                UserId requesterUserId);
 
   // DELETE /vehicles/{id}
   net::awaitable<http::response<http::string_body>>
   deleteVehicle(VehicleId id, unsigned ver, bool ka,
-                ServiceContext &ctx, net::thread_pool &pool);
+                ServiceContext &ctx, net::thread_pool &pool,
+                UserId requesterUserId);
 
   // POST /vehicles/{vehicleId}/symptoms
   net::awaitable<http::response<http::string_body>>

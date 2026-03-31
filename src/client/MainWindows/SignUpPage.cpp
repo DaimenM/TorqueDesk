@@ -4,7 +4,6 @@
  *
  * Common        → CustomerCreate { fullName, email, phone, password }
  * Mechanic-only → MechanicCreate { shopName, hourlyRate, specialties }
- * Customer-only → VehicleCreate  { vin, make, model, year, mileage }
  */
 
 #include "SignUpPage.h"
@@ -17,7 +16,6 @@
 #include <QLabel>
 #include <QComboBox>
 #include <QFrame>
-#include <QSpinBox>
 
 SignUpPage::SignUpPage(QWidget *parent) : QWidget(parent)
 {
@@ -51,6 +49,7 @@ SignUpPage::SignUpPage(QWidget *parent) : QWidget(parent)
 
     m_phoneEdit = new QLineEdit(this);
     m_phoneEdit->setPlaceholderText(tr("Please enter your phone number"));
+    m_phoneEdit->setMaxLength(12);
 
     m_userType = new QComboBox(this);
     m_userType->addItem(tr("Customer"), QVariant("customer"));
@@ -112,51 +111,6 @@ SignUpPage::SignUpPage(QWidget *parent) : QWidget(parent)
     mechanicLayout->addLayout(mechForm);
     m_mechanicSection->setVisible(false);
 
-    // ── Customer vehicle section ───────────────────────────────────────────
-    m_vehicleSection = new QWidget(this);
-    auto *vehicleLayout = new QVBoxLayout(m_vehicleSection);
-    vehicleLayout->setContentsMargins(0, 0, 0, 0);
-    vehicleLayout->setSpacing(10);
-
-    auto *vehSep = new QFrame(m_vehicleSection);
-    vehSep->setFrameShape(QFrame::HLine);
-    vehSep->setFrameShadow(QFrame::Sunken);
-    vehicleLayout->addWidget(vehSep);
-
-    auto *vehTitle = new QLabel(tr("Your Vehicle"), m_vehicleSection);
-    QFont vf = vehTitle->font();
-    vf.setBold(true);
-    vehTitle->setFont(vf);
-    vehicleLayout->addWidget(vehTitle);
-
-    auto *vehForm = new QFormLayout();
-
-    m_vinEdit = new QLineEdit(m_vehicleSection);
-    m_vinEdit->setPlaceholderText(tr("17-character VIN"));
-    m_vinEdit->setMaxLength(17);
-
-    m_makeEdit = new QLineEdit(m_vehicleSection);
-    m_makeEdit->setPlaceholderText(tr("e.g. Toyota"));
-
-    m_modelEdit = new QLineEdit(m_vehicleSection);
-    m_modelEdit->setPlaceholderText(tr("e.g. Camry"));
-
-    m_yearSpin = new QSpinBox(m_vehicleSection);
-    m_yearSpin->setRange(1900, 2100);
-    m_yearSpin->setValue(2020);
-
-    m_mileageSpin = new QSpinBox(m_vehicleSection);
-    m_mileageSpin->setRange(0, 9999999);
-    m_mileageSpin->setSuffix(tr(" km"));
-
-    vehForm->addRow(tr("VIN"),     m_vinEdit);
-    vehForm->addRow(tr("Make"),    m_makeEdit);
-    vehForm->addRow(tr("Model"),   m_modelEdit);
-    vehForm->addRow(tr("Year"),    m_yearSpin);
-    vehForm->addRow(tr("Mileage"), m_mileageSpin);
-    vehicleLayout->addLayout(vehForm);
-    m_vehicleSection->setVisible(true); // customers are selected by default
-
     // ── Buttons ────────────────────────────────────────────────────────────
     signUpButton = new QPushButton(tr("Sign Up"), this);
     backButton   = new QPushButton(tr("Back"),    this);
@@ -172,13 +126,39 @@ SignUpPage::SignUpPage(QWidget *parent) : QWidget(parent)
     mainLayout->addWidget(m_errorLabel);
     mainLayout->addLayout(formLayout);
     mainLayout->addWidget(m_mechanicSection);
-    mainLayout->addWidget(m_vehicleSection);
     mainLayout->addStretch();
     mainLayout->addLayout(buttonsLayout);
 
     // ── Connections ────────────────────────────────────────────────────────
     connect(m_userType, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &SignUpPage::onUserTypeChanged);
+
+    connect(m_phoneEdit, &QLineEdit::textEdited, this, [this](const QString &editedText) {
+        QString digits;
+        digits.reserve(10);
+        for (const QChar ch : editedText) {
+            if (ch.isDigit()) {
+                digits.append(ch);
+                if (digits.size() == 10) {
+                    break;
+                }
+            }
+        }
+
+        QString formatted;
+        formatted.reserve(12);
+        for (int i = 0; i < digits.size(); ++i) {
+            if (i == 3 || i == 6) {
+                formatted.append('-');
+            }
+            formatted.append(digits.at(i));
+        }
+
+        if (formatted != m_phoneEdit->text()) {
+            m_phoneEdit->setText(formatted);
+            m_phoneEdit->setCursorPosition(formatted.size());
+        }
+    });
 
     connect(signUpButton, &QPushButton::clicked, this, [this]() {
         if (!m_privacyAgreement->isChecked()) {
@@ -197,12 +177,6 @@ SignUpPage::SignUpPage(QWidget *parent) : QWidget(parent)
         data.shopName        = m_shopNameEdit->text();
         data.hourlyRate      = m_hourlyRateEdit->text();
         data.specialties     = m_specialtiesEdit->text();
-        // Vehicle fields
-        data.vin     = m_vinEdit->text();
-        data.make    = m_makeEdit->text();
-        data.model   = m_modelEdit->text();
-        data.year    = m_yearSpin->value();
-        data.mileage = m_mileageSpin->value();
         emit signUpSubmitted(data);
     });
 
@@ -218,7 +192,6 @@ void SignUpPage::onUserTypeChanged(int /*idx*/)
 {
     const bool isMechanic = (m_userType->currentData().toString() == "mechanic");
     m_mechanicSection->setVisible(isMechanic);
-    m_vehicleSection->setVisible(!isMechanic);
 }
 
 void SignUpPage::setErrorMessage(const QString &message)
@@ -243,14 +216,8 @@ void SignUpPage::clearForm()
     m_shopNameEdit->clear();
     m_hourlyRateEdit->clear();
     m_specialtiesEdit->clear();
-    m_vinEdit->clear();
-    m_makeEdit->clear();
-    m_modelEdit->clear();
-    m_yearSpin->setValue(2020);
-    m_mileageSpin->setValue(0);
     m_privacyAgreement->setCheckState(Qt::Unchecked);
     m_userType->setCurrentIndex(0);
     m_mechanicSection->setVisible(false);
-    m_vehicleSection->setVisible(true);
     setErrorMessage(QString());
 }

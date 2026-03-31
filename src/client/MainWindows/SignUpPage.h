@@ -7,7 +7,7 @@
 /**
  * @file SignUpPage.h
  * @brief Registration form — name, email, role selector, password fields,
- *        mechanic details, and customer vehicle details.
+ *        and mechanic details.
  */
 
 #pragma once
@@ -20,7 +20,6 @@
 class QLineEdit;
 class QLabel;
 class QFrame;
-class QSpinBox;
 
 // ── Data transferred from the form to MainWindow ──────────────────────────
 
@@ -32,11 +31,6 @@ struct SignUpData {
 
     // Mechanic-only (MechanicCreate)
     QString shopName, hourlyRate, specialties;
-
-    // Customer-only vehicle (VehicleCreate)
-    QString vin, make, model;
-    int     year    = 0;
-    int     mileage = 0;
 };
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -77,14 +71,6 @@ private:
     QLineEdit *m_shopNameEdit    = nullptr;
     QLineEdit *m_hourlyRateEdit  = nullptr;
     QLineEdit *m_specialtiesEdit = nullptr;
-
-    // ── Customer-only section (VehicleCreate) ─────────────────────────────
-    QWidget   *m_vehicleSection  = nullptr;
-    QLineEdit *m_vinEdit         = nullptr;
-    QLineEdit *m_makeEdit        = nullptr;
-    QLineEdit *m_modelEdit       = nullptr;
-    QSpinBox  *m_yearSpin        = nullptr;
-    QSpinBox  *m_mileageSpin     = nullptr;
 
     QPushButton *signUpButton = nullptr;
     QPushButton *backButton   = nullptr;

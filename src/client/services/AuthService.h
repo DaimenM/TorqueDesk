@@ -27,12 +27,7 @@ public:
                        bool isMechanic,
                        const std::string &shopName    = {},
                        const std::string &hourlyRate  = {},
-                       const std::string &specialties = {},
-                       const std::string &vin         = {},
-                       const std::string &make        = {},
-                       const std::string &model       = {},
-                       int year    = 0,
-                       int mileage = 0);
+                       const std::string &specialties = {});
 
   // Called by the UI layer (e.g., LoginPage)
   void login(const std::string &email, const std::string &password);
