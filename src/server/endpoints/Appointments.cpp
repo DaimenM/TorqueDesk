@@ -48,7 +48,7 @@ AppointmentsHandler::handle(const http::request<http::string_body> &req,
     if (path_parts[2] == "status" && req.method() == http::verb::patch)
     {
       // PATCH /appointments/{id}/status
-      co_return co_await updateAppointmentStatus(id, req, ver, ka, ctx, pool);
+      co_return co_await updateAppointmentStatus(id, req, ver, ka, ctx, pool, auth);
     }
     if (path_parts[2] == "job" && req.method() == http::verb::post)
     {
@@ -205,9 +205,15 @@ AppointmentsHandler::getAppointmentById(AppointmentId id, unsigned ver, bool ka,
 net::awaitable<http::response<http::string_body>>
 AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::request<http::string_body> &req,
                                              unsigned ver, bool ka,
-                                             ServiceContext &ctx, net::thread_pool &pool)
+                                             ServiceContext &ctx, net::thread_pool &pool,
+                                             const std::optional<AuthInfo> &auth)
 {
-  // change the status of the appointment. The new status will be passed in the body as JSON, along with an optional note (e.g. reason for cancellation)
+  if (!auth.has_value())
+  {
+    co_return http_utils::make_error(http::status::unauthorized,
+                                     "Authentication required", ver, ka);
+  }
+
   json body;
   bool parseOk = true;
   try
@@ -222,12 +228,29 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
     co_return http_utils::make_error(http::status::bad_request,
                                      "Invalid JSON body", ver, ka);
 
-  AppointmentDTO appointment;
   AppointmentStatus statusUpdate;
+  std::optional<std::string> scheduledAt;
+  std::optional<std::string> note;
   try
   {
-    appointment = body.get<AppointmentDTO>();
-    statusUpdate = appointment.status;
+    if (!body.contains("status"))
+      throw std::invalid_argument("Missing status field");
+
+    statusUpdate = body.at("status").get<AppointmentStatus>();
+
+    if (body.contains("scheduledAt"))
+    {
+      if (!body.at("scheduledAt").is_string())
+        throw std::invalid_argument("scheduledAt must be a string");
+      scheduledAt = body.at("scheduledAt").get<std::string>();
+    }
+
+    if (body.contains("note"))
+    {
+      if (!body.at("note").is_string())
+        throw std::invalid_argument("note must be a string");
+      note = body.at("note").get<std::string>();
+    }
   }
   catch (const std::exception &e)
   {
@@ -239,16 +262,44 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
   {
     bool success{false};
     std::string error;
+    bool badRequest{false};
+    bool forbidden{false};
+    bool notFound{false};
+    std::optional<AppointmentDTO> appointment;
   };
+
+  const AuthInfo actor = *auth;
 
   auto res = co_await net::co_spawn(
       pool,
-      [&ctx, id, statusUpdate]() -> net::awaitable<Result>
+      [&ctx, id, actor, statusUpdate, scheduledAt, note]() -> net::awaitable<Result>
       {
         Result r;
         try
         {
-          r.success = ctx.customerService.updateAppointmentStatus(id, statusUpdate);
+          r.success = ctx.customerService.applyAppointmentTransition(
+              id,
+              actor.userId,
+              actor.role,
+              statusUpdate,
+              scheduledAt,
+              note);
+          if (r.success)
+            r.appointment = ctx.customerService.getAppointment(id);
+        }
+        catch (const std::invalid_argument &e)
+        {
+          r.error = e.what();
+          r.badRequest = true;
+        }
+        catch (const std::runtime_error &e)
+        {
+          r.error = e.what();
+          const std::string msg = r.error;
+          if (msg.find("forbidden") != std::string::npos)
+            r.forbidden = true;
+          else if (msg.find("not found") != std::string::npos)
+            r.notFound = true;
         }
         catch (const std::exception &e)
         {
@@ -257,14 +308,65 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
         co_return r;
       },
       net::use_awaitable);
+
+  if (res.notFound)
+    co_return http_utils::make_error(http::status::not_found,
+                                     res.error, ver, ka);
+  if (res.forbidden)
+    co_return http_utils::make_error(http::status::forbidden,
+                                     res.error, ver, ka);
+  if (res.badRequest)
+    co_return http_utils::make_error(http::status::bad_request,
+                                     res.error, ver, ka);
   if (!res.error.empty())
     co_return http_utils::make_error(http::status::internal_server_error,
                                      res.error, ver, ka);
   if (!res.success)
     co_return http_utils::make_error(http::status::bad_request,
                                      "Could not update appointment status", ver, ka);
+
+  if (statusUpdate == AppointmentStatus::RESCHEDULE_PROPOSED &&
+      actor.role == UserRole::MECHANIC &&
+      note.has_value() &&
+      !note->empty() &&
+      res.appointment.has_value())
+  {
+    const UserId customerId = res.appointment->customerId;
+    std::string message = "Proposed new appointment time";
+    if (scheduledAt.has_value() && !scheduledAt->empty())
+      message += " at " + *scheduledAt;
+    message += ": " + *note;
+
+    struct MessageResult
+    {
+      std::string error;
+    };
+
+    auto messageRes = co_await net::co_spawn(
+        pool,
+        [&ctx, actor, customerId, message]() -> net::awaitable<MessageResult>
+        {
+          MessageResult r;
+          try
+          {
+            ctx.chatService.startConversation(actor.userId, customerId, message);
+          }
+          catch (const std::exception &e)
+          {
+            r.error = e.what();
+          }
+          co_return r;
+        },
+        net::use_awaitable);
+
+    if (!messageRes.error.empty())
+      std::cerr << "Warning: failed to send reschedule proposal note: " << messageRes.error << std::endl;
+  }
+
   co_return http_utils::make_json_response(http::status::ok,
-                                           json{{"message", "Appointment status updated successfully"}}, ver, ka);
+                                           json{{"message", "Appointment status updated successfully"},
+                                                {"status", statusUpdate}},
+                                           ver, ka);
 }
 
 // POST /appointments/{id}/job

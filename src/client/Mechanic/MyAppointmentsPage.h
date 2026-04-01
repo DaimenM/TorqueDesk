@@ -14,6 +14,7 @@ class QLabel;
 class QPushButton;
 class QStackedWidget;
 class QJsonArray;
+class QLineEdit;
 class MechanicService;
 
 class MyAppointmentsPage : public QWidget {
@@ -34,8 +35,10 @@ private slots:
     void onAppointmentSelected(QListWidgetItem *item);
     void onAcceptClicked();
     void onDeclineClicked();
+    void onProposeClicked();
     void onAppointmentAccepted();
     void onAppointmentDeclined();
+    void onAppointmentRescheduleProposed();
 
 private:
     void buildUI();
@@ -50,6 +53,7 @@ private:
     MechanicService      *m_service     = nullptr;
     UserId                m_mechanicId  = -1;
     QString               m_selectedAppointmentId;
+    QString               m_selectedStatus;
     UserId                m_selectedCustomerId = -1;
     UserId                m_selectedMechanicId = -1;
 
@@ -66,8 +70,12 @@ private:
     QLabel      *m_detailSymptoms   = nullptr;
     QLabel      *m_detailScheduled  = nullptr;
     QLabel      *m_detailStatus     = nullptr;
+    QLabel      *m_proposalTitle    = nullptr;
+    QLineEdit   *m_proposedTimeInput = nullptr;
+    QLineEdit   *m_proposalNoteInput = nullptr;
     QPushButton *m_acceptButton     = nullptr;
     QPushButton *m_declineButton    = nullptr;
+    QPushButton *m_proposeButton    = nullptr;
     QPushButton *m_detailBackButton = nullptr;
 
     QLabel      *m_errorLabel  = nullptr;

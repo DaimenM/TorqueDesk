@@ -20,6 +20,11 @@ public:
     void loadAppointments(UserId mechanicId);
     void acceptAppointment(const QString &appointmentId, UserId customerId, UserId mechanicId);
     void declineAppointment(const QString &appointmentId, UserId customerId, UserId mechanicId);
+    void proposeAppointmentTime(const QString &appointmentId,
+                                UserId customerId,
+                                UserId mechanicId,
+                                const QString &scheduledAt,
+                                const QString &note);
 
     // ---- Jobs ----
 
@@ -34,6 +39,7 @@ signals:
     void appointmentsLoaded(const QJsonArray &appointments);
     void appointmentAccepted();
     void appointmentDeclined();
+    void appointmentRescheduleProposed();
 
     // Jobs
     void jobsLoaded(const QJsonArray &jobs);
@@ -49,6 +55,7 @@ private slots:
     void onLoadAppointmentsReply();
     void onAcceptAppointmentReply();
     void onDeclineAppointmentReply();
+    void onProposeAppointmentReply();
 
     void onLoadJobsReply();
     void onLoadJobDetailReply();

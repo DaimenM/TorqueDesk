@@ -56,6 +56,9 @@ inline void to_json(json &j, AppointmentStatus s)
     case AppointmentStatus::COMPLETED:
         j = "COMPLETED";
         break;
+    case AppointmentStatus::RESCHEDULE_PROPOSED:
+        j = "RESCHEDULE_PROPOSED";
+        break;
     }
 }
 
@@ -74,6 +77,8 @@ inline void from_json(const json &j, AppointmentStatus &s)
         s = AppointmentStatus::CANCELLED;
     else if (v == "COMPLETED")
         s = AppointmentStatus::COMPLETED;
+    else if (v == "RESCHEDULE_PROPOSED")
+        s = AppointmentStatus::RESCHEDULE_PROPOSED;
     else
         throw json::other_error::create(501, "Unknown AppointmentStatus: " + v, &j);
 }

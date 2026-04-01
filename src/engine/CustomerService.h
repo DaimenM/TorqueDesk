@@ -7,6 +7,7 @@
 #define CUSTOMERSERVICE_H
 
 #include <string>
+#include <optional>
 #include <vector>
 
 #include "DatabaseManager.h"
@@ -124,6 +125,13 @@ public:
     std::vector<AppointmentDTO> listAppointments(UserId customerId);
     /// @brief Get a single appointment with enriched details.
     AppointmentDTO getAppointment(AppointmentId appointmentId);
+    /// @brief Apply a status transition with centralized actor + state validation.
+    bool applyAppointmentTransition(AppointmentId appointmentId,
+                                   UserId actorUserId,
+                                   UserRole actorRole,
+                                   AppointmentStatus targetStatus,
+                                   const std::optional<std::string> &scheduledAt = std::nullopt,
+                                   const std::optional<std::string> &cancellationReason = std::nullopt);
     /// @brief Directly set an appointment's status.
     bool updateAppointmentStatus(AppointmentId appointmentId, AppointmentStatus status);
 

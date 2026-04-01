@@ -17,6 +17,24 @@ QByteArray makeAppointmentStatusBody(const QString &appointmentId,
     body["status"] = status;
     return QJsonDocument(body).toJson(QJsonDocument::Compact);
 }
+
+QByteArray makeRescheduleProposalBody(const QString &appointmentId,
+                                      UserId customerId,
+                                      UserId mechanicId,
+                                      const QString &scheduledAt,
+                                      const QString &note)
+{
+    QJsonObject body;
+    body["appointmentId"] = appointmentId.toLongLong();
+    body["customerId"] = static_cast<qint64>(customerId);
+    body["mechanicId"] = static_cast<qint64>(mechanicId);
+    body["status"] = QStringLiteral("RESCHEDULE_PROPOSED");
+    body["scheduledAt"] = scheduledAt;
+    if (!note.trimmed().isEmpty()) {
+        body["note"] = note;
+    }
+    return QJsonDocument(body).toJson(QJsonDocument::Compact);
+}
 } // namespace
 
 MechanicService::MechanicService(TorqueNetworkManager *network, QObject *parent)
@@ -47,6 +65,18 @@ void MechanicService::declineAppointment(const QString &appointmentId, UserId cu
         QString("/appointments/%1/status").arg(appointmentId),
         makeAppointmentStatusBody(appointmentId, customerId, mechanicId, QStringLiteral("CANCELLED")));
     connect(reply, &QNetworkReply::finished, this, &MechanicService::onDeclineAppointmentReply);
+}
+
+void MechanicService::proposeAppointmentTime(const QString &appointmentId,
+                                             UserId customerId,
+                                             UserId mechanicId,
+                                             const QString &scheduledAt,
+                                             const QString &note)
+{
+    QNetworkReply *reply = m_network->patch(
+        QString("/appointments/%1/status").arg(appointmentId),
+        makeRescheduleProposalBody(appointmentId, customerId, mechanicId, scheduledAt, note));
+    connect(reply, &QNetworkReply::finished, this, &MechanicService::onProposeAppointmentReply);
 }
 
 void MechanicService::onLoadAppointmentsReply()
@@ -98,6 +128,23 @@ void MechanicService::onDeclineAppointmentReply()
     }
 
     emit appointmentDeclined();
+}
+
+void MechanicService::onProposeAppointmentReply()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply) return;
+    reply->deleteLater();
+
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
+
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to propose a new appointment time.")));
+        return;
+    }
+
+    emit appointmentRescheduleProposed();
 }
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────

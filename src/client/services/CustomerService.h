@@ -37,6 +37,7 @@ public:
 
     void loadAppointments(UserId userId);
     void bookAppointment(const QJsonObject &body);
+    void updateAppointmentStatus(const QJsonObject &appointment, const QString &nextStatus);
 
 signals:
     // Vehicles
@@ -57,6 +58,8 @@ signals:
     // Appointments
     void appointmentsLoaded(const QJsonArray &appointments);
     void appointmentBooked(const QJsonObject &appointment);
+    void appointmentStatusUpdated(const QString &nextStatus);
+    void appointmentStatusUpdateFailed(const QString &message);
 
     // Error
     void errorOccurred(const QString &message);
@@ -76,7 +79,9 @@ private slots:
 
     void onLoadAppointmentsReply();
     void onBookAppointmentReply();
+    void onUpdateAppointmentStatusReply();
 
 private:
     TorqueNetworkManager *m_network;
+    QString m_pendingAppointmentStatus;
 };

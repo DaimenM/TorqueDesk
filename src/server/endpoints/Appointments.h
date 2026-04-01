@@ -30,7 +30,8 @@ private:
   // PATCH /appointments/{id}/status
   net::awaitable<http::response<http::string_body>> updateAppointmentStatus(AppointmentId id, const http::request<http::string_body> &req,
                                                                  unsigned ver, bool ka,
-                                                                 ServiceContext &ctx, net::thread_pool &pool);
+                                                                 ServiceContext &ctx, net::thread_pool &pool,
+                                                                 const std::optional<AuthInfo> &auth);
   // POST /appointments/{id}/job
   net::awaitable<http::response<http::string_body>> startJob(AppointmentId id, const http::request<http::string_body> &req,
                                                              unsigned ver, bool ka,

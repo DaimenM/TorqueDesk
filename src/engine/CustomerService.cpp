@@ -728,6 +728,120 @@ bool CustomerService::updateAppointmentStatus(AppointmentId appointmentId, Appoi
 	return db->updateAppointmentStatus(appointmentId, status);
 }
 
+bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
+											 UserId actorUserId,
+											 UserRole actorRole,
+											 AppointmentStatus targetStatus,
+											 const std::optional<std::string> &scheduledAt,
+											 const std::optional<std::string> &cancellationReason)
+{
+	if (appointmentId <= 0)
+	{
+		throw std::invalid_argument("applyAppointmentTransition: invalid appointmentId");
+	}
+	if (actorUserId <= 0)
+	{
+		throw std::invalid_argument("applyAppointmentTransition: invalid actorUserId");
+	}
+
+	auto actor = db->getUserRecordById(actorUserId);
+	if (!actor.has_value())
+	{
+		throw std::runtime_error("applyAppointmentTransition: actor not found");
+	}
+
+	auto appointment = db->getAppointmentById(appointmentId);
+	if (!appointment.has_value())
+	{
+		throw std::runtime_error("applyAppointmentTransition: appointment not found");
+	}
+
+	const bool isCustomerActor = (actorRole == UserRole::CUSTOMER);
+	const bool ownsAppointment = isCustomerActor
+								 ? (appointment->customerId == actorUserId)
+								 : (appointment->mechanicId == actorUserId);
+	if (!ownsAppointment)
+	{
+		throw std::runtime_error("applyAppointmentTransition: forbidden");
+	}
+
+	const AppointmentStatus currentStatus = appointment->status;
+
+	if (isCustomerActor)
+	{
+		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
+			targetStatus == AppointmentStatus::SCHEDULED)
+		{
+			return db->updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
+		}
+
+		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
+			targetStatus == AppointmentStatus::CANCELLED)
+		{
+			if (cancellationReason.has_value() && !cancellationReason->empty())
+			{
+				return db->cancelAppointment(appointmentId, *cancellationReason);
+			}
+			return db->updateAppointmentStatus(appointmentId, AppointmentStatus::CANCELLED);
+		}
+
+		throw std::invalid_argument("applyAppointmentTransition: illegal customer transition");
+	}
+
+	if (currentStatus == AppointmentStatus::REQUESTED &&
+		targetStatus == AppointmentStatus::SCHEDULED)
+	{
+		return db->updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
+	}
+
+	if ((currentStatus == AppointmentStatus::REQUESTED || currentStatus == AppointmentStatus::SCHEDULED) &&
+		targetStatus == AppointmentStatus::CANCELLED)
+	{
+		if (cancellationReason.has_value() && !cancellationReason->empty())
+		{
+			return db->cancelAppointment(appointmentId, *cancellationReason);
+		}
+		return db->updateAppointmentStatus(appointmentId, AppointmentStatus::CANCELLED);
+	}
+
+	if ((currentStatus == AppointmentStatus::REQUESTED || currentStatus == AppointmentStatus::SCHEDULED) &&
+		targetStatus == AppointmentStatus::RESCHEDULE_PROPOSED)
+	{
+		if (!scheduledAt.has_value() || scheduledAt->empty())
+		{
+			throw std::invalid_argument("applyAppointmentTransition: scheduledAt is required");
+		}
+
+		db->beginTransaction();
+		try
+		{
+			const bool updatedTime = db->updateAppointmentScheduledAt(appointmentId, *scheduledAt);
+			if (!updatedTime)
+			{
+				db->rollback();
+				return false;
+			}
+
+			const bool updatedStatus = db->updateAppointmentStatus(appointmentId, AppointmentStatus::RESCHEDULE_PROPOSED);
+			if (!updatedStatus)
+			{
+				db->rollback();
+				return false;
+			}
+
+			db->commit();
+			return true;
+		}
+		catch (...)
+		{
+			db->rollback();
+			throw;
+		}
+	}
+
+	throw std::invalid_argument("applyAppointmentTransition: illegal mechanic transition");
+}
+
 // =====================================================================
 //  Review Management stubs
 // =====================================================================

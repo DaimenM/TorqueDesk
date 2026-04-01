@@ -1,6 +1,7 @@
 #include "JobTrackingPage.h"
 
 #include "../api/TorqueNetworkManager.h"
+#include "../services/CustomerService.h"
 
 #include <QByteArray>
 #include <QColor>
@@ -30,10 +31,36 @@ constexpr int kJobIdRole = Qt::UserRole + 1;
 constexpr int kAppointmentIdRole = Qt::UserRole + 2;
 }
 
-JobTrackingPage::JobTrackingPage(TorqueNetworkManager *networkManager, QWidget *parent)
-	: QWidget(parent), networkManager_(networkManager)
+JobTrackingPage::JobTrackingPage(TorqueNetworkManager *networkManager, CustomerService *customerService, QWidget *parent)
+	: QWidget(parent), networkManager_(networkManager), customerService_(customerService)
 {
 	buildUi();
+
+	if (customerService_)
+	{
+		connect(customerService_, &CustomerService::appointmentStatusUpdated, this,
+				[this](const QString &nextStatus) {
+					acceptRescheduleButton_->setEnabled(true);
+					declineRescheduleButton_->setEnabled(true);
+					detailErrorLabel_->setVisible(false);
+					detailStatusLabel_->setText(
+						nextStatus == QStringLiteral("SCHEDULED")
+							? tr("Reschedule accepted.")
+							: tr("Appointment declined."));
+					detailStatusLabel_->setVisible(true);
+
+					loadJobDetail(currentJobId_, currentAppointmentId_);
+					loadJobs();
+				});
+
+		connect(customerService_, &CustomerService::appointmentStatusUpdateFailed, this,
+				[this](const QString &message) {
+					acceptRescheduleButton_->setEnabled(true);
+					declineRescheduleButton_->setEnabled(true);
+					detailErrorLabel_->setText(message);
+					detailErrorLabel_->setVisible(true);
+				});
+	}
 }
 
 JobTrackingPage::~JobTrackingPage() = default;
@@ -227,7 +254,7 @@ QWidget *JobTrackingPage::buildDetailView()
 		loadJobs();
 	});
 	connect(acceptRescheduleButton_, &QPushButton::clicked, this, [this]() {
-		submitAppointmentStatus(QStringLiteral("CONFIRMED"));
+		submitAppointmentStatus(QStringLiteral("SCHEDULED"));
 	});
 	connect(declineRescheduleButton_, &QPushButton::clicked, this, [this]() {
 		submitAppointmentStatus(QStringLiteral("CANCELLED"));
@@ -627,13 +654,11 @@ void JobTrackingPage::renderJobDetail()
 	}
 
 	const QString appointmentStatus = currentAppointment_.value("status").toString().trimmed().toUpper();
-	const QString appointmentNote = currentAppointment_.value("note").toString().trimmed();
-	if (appointmentStatus == QStringLiteral("REQUESTED") && !appointmentNote.isEmpty())
+	if (appointmentStatus == QStringLiteral("RESCHEDULE_PROPOSED"))
 	{
 		rescheduleTimeLabel_->setText(
 			tr("Proposed time: %1").arg(currentAppointment_.value("scheduledAt").toString()));
-		rescheduleNoteLabel_->setText(
-			tr("Mechanic note: %1").arg(appointmentNote));
+		rescheduleNoteLabel_->setText(tr("See Messages for mechanic note."));
 		setRescheduleSectionVisible(true);
 	}
 	else
@@ -744,35 +769,16 @@ void JobTrackingPage::submitAppointmentStatus(const QString &nextStatus)
 	acceptRescheduleButton_->setEnabled(false);
 	declineRescheduleButton_->setEnabled(false);
 
-	auto *reply = networkManager_->patch(
-		QString("/appointments/%1/status").arg(currentAppointmentId_),
-		QJsonDocument(payload).toJson(QJsonDocument::Compact));
-
-	connect(reply, &QNetworkReply::finished, this, [this, reply, nextStatus]() {
-		reply->deleteLater();
+	if (!customerService_)
+	{
 		acceptRescheduleButton_->setEnabled(true);
 		declineRescheduleButton_->setEnabled(true);
+		detailErrorLabel_->setText(tr("Unable to update appointment status."));
+		detailErrorLabel_->setVisible(true);
+		return;
+	}
 
-		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-		const QByteArray body = reply->readAll();
-		if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
-		{
-			detailErrorLabel_->setText(extractErrorMessage(body, tr("Failed to update appointment status.")));
-			detailErrorLabel_->setVisible(true);
-			return;
-		}
-
-		detailErrorLabel_->setVisible(false);
-		detailStatusLabel_->setText(
-			nextStatus == QStringLiteral("CONFIRMED")
-				? tr("Reschedule accepted.")
-				: tr("Appointment declined.")
-		);
-		detailStatusLabel_->setVisible(true);
-
-		loadJobDetail(currentJobId_, currentAppointmentId_);
-		loadJobs();
-	});
+	customerService_->updateAppointmentStatus(payload, nextStatus);
 }
 
 void JobTrackingPage::showError(const QString &message)

@@ -37,7 +37,8 @@ enum class AppointmentStatus
     SCHEDULED,
     IN_PROGRESS,
     CANCELLED,
-    COMPLETED
+    COMPLETED,
+    RESCHEDULE_PROPOSED
 };
 
 /// @brief Stages a job progresses through.

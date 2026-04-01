@@ -14,6 +14,7 @@
 #include <QStackedWidget>
 #include <QFrame>
 #include <QFont>
+#include <QLineEdit>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -33,9 +34,12 @@ MyAppointmentsPage::MyAppointmentsPage(MechanicService *service, QWidget *parent
             this, &MyAppointmentsPage::onAppointmentAccepted);
     connect(m_service, &MechanicService::appointmentDeclined,
             this, &MyAppointmentsPage::onAppointmentDeclined);
+    connect(m_service, &MechanicService::appointmentRescheduleProposed,
+            this, &MyAppointmentsPage::onAppointmentRescheduleProposed);
     connect(m_service, &MechanicService::errorOccurred, this, [this](const QString &msg) {
         m_acceptButton->setEnabled(true);
         m_declineButton->setEnabled(true);
+        m_proposeButton->setEnabled(true);
         m_errorLabel->setText(msg);
         m_errorLabel->setVisible(true);
     });
@@ -147,17 +151,36 @@ void MyAppointmentsPage::buildUI()
     makeRow(tr("Scheduled"), m_detailScheduled);
     makeRow(tr("Status"),    m_detailStatus);
     detailLayout->addLayout(detailForm);
+
+    m_proposalTitle = new QLabel(tr("Propose new time"), m_detailPanel);
+    QFont pf = m_proposalTitle->font();
+    pf.setBold(true);
+    m_proposalTitle->setFont(pf);
+    detailLayout->addWidget(m_proposalTitle);
+
+    m_proposedTimeInput = new QLineEdit(m_detailPanel);
+    m_proposedTimeInput->setPlaceholderText(tr("New time (ISO), e.g. 2026-07-02T14:30:00Z"));
+    detailLayout->addWidget(m_proposedTimeInput);
+
+    m_proposalNoteInput = new QLineEdit(m_detailPanel);
+    m_proposalNoteInput->setPlaceholderText(tr("Optional note for customer (sent via Messages)"));
+    detailLayout->addWidget(m_proposalNoteInput);
+
     detailLayout->addStretch();
 
     auto *actionRow = new QHBoxLayout();
     m_acceptButton  = new QPushButton(tr("Accept"),  m_detailPanel);
     m_declineButton = new QPushButton(tr("Decline"), m_detailPanel);
+    m_proposeButton = new QPushButton(tr("Propose New Time"), m_detailPanel);
     m_acceptButton->setMinimumHeight(40);
     m_declineButton->setMinimumHeight(40);
+    m_proposeButton->setMinimumHeight(40);
     m_acceptButton->setStyleSheet("background-color: #28a745; color: white;");
     m_declineButton->setStyleSheet("background-color: #dc3545; color: white;");
+    m_proposeButton->setStyleSheet("background-color: #0d6efd; color: white;");
     actionRow->addWidget(m_acceptButton);
     actionRow->addWidget(m_declineButton);
+    actionRow->addWidget(m_proposeButton);
     detailLayout->addLayout(actionRow);
 
     m_stack->addWidget(m_detailPanel);  // index 1
@@ -168,6 +191,7 @@ void MyAppointmentsPage::buildUI()
     connect(m_list, &QListWidget::itemClicked, this, &MyAppointmentsPage::onAppointmentSelected);
     connect(m_acceptButton,  &QPushButton::clicked, this, &MyAppointmentsPage::onAcceptClicked);
     connect(m_declineButton, &QPushButton::clicked, this, &MyAppointmentsPage::onDeclineClicked);
+    connect(m_proposeButton, &QPushButton::clicked, this, &MyAppointmentsPage::onProposeClicked);
 
     showList();
 }
@@ -243,16 +267,23 @@ void MyAppointmentsPage::showDetail(const QString &appointmentId,
                                     const QString &status)
 {
     m_selectedAppointmentId = appointmentId;
+    m_selectedStatus = status.toUpper();
     m_detailCustomer->setText(customerName);
     m_detailVehicle->setText(vehicle);
     m_detailSymptoms->setText(symptoms.isEmpty() ? tr("N/A") : symptoms);
     m_detailScheduled->setText(scheduledAt);
     m_detailStatus->setText(status);
+    m_proposedTimeInput->setText(scheduledAt);
+    m_proposalNoteInput->clear();
 
-    // Only show accept/decline for REQUESTED appointments
-    const bool canAct = (status.toUpper() == "REQUESTED");
-    m_acceptButton->setVisible(canAct);
-    m_declineButton->setVisible(canAct);
+    const bool canAcceptDecline = (m_selectedStatus == "REQUESTED");
+    const bool canPropose = (m_selectedStatus == "REQUESTED" || m_selectedStatus == "SCHEDULED");
+    m_acceptButton->setVisible(canAcceptDecline);
+    m_declineButton->setVisible(canAcceptDecline);
+    m_proposalTitle->setVisible(canPropose);
+    m_proposeButton->setVisible(canPropose);
+    m_proposedTimeInput->setVisible(canPropose);
+    m_proposalNoteInput->setVisible(canPropose);
 
     m_stack->setCurrentIndex(1);
 }
@@ -277,10 +308,35 @@ void MyAppointmentsPage::onDeclineClicked()
     m_service->declineAppointment(m_selectedAppointmentId, m_selectedCustomerId, m_selectedMechanicId);
 }
 
+void MyAppointmentsPage::onProposeClicked()
+{
+    if (!m_service || m_selectedAppointmentId.isEmpty() || m_selectedCustomerId <= 0 || m_selectedMechanicId <= 0) return;
+
+    const QString proposedTime = m_proposedTimeInput->text().trimmed();
+    if (proposedTime.isEmpty()) {
+        m_errorLabel->setText(tr("Please enter a proposed date/time in ISO format."));
+        m_errorLabel->setVisible(true);
+        return;
+    }
+
+    m_acceptButton->setEnabled(false);
+    m_declineButton->setEnabled(false);
+    m_proposeButton->setEnabled(false);
+    m_errorLabel->setVisible(false);
+
+    m_service->proposeAppointmentTime(
+        m_selectedAppointmentId,
+        m_selectedCustomerId,
+        m_selectedMechanicId,
+        proposedTime,
+        m_proposalNoteInput->text());
+}
+
 void MyAppointmentsPage::onAppointmentAccepted()
 {
     m_acceptButton->setEnabled(true);
     m_declineButton->setEnabled(true);
+    m_proposeButton->setEnabled(true);
 
     showList();
     loadAppointments();
@@ -290,6 +346,17 @@ void MyAppointmentsPage::onAppointmentDeclined()
 {
     m_acceptButton->setEnabled(true);
     m_declineButton->setEnabled(true);
+    m_proposeButton->setEnabled(true);
+
+    showList();
+    loadAppointments();
+}
+
+void MyAppointmentsPage::onAppointmentRescheduleProposed()
+{
+    m_acceptButton->setEnabled(true);
+    m_declineButton->setEnabled(true);
+    m_proposeButton->setEnabled(true);
 
     showList();
     loadAppointments();

@@ -8,6 +8,7 @@
 #include "torquedesk/Types.h"
 
 class TorqueNetworkManager;
+class CustomerService;
 class QStackedWidget;
 class QTabWidget;
 class QListWidget;
@@ -22,7 +23,7 @@ class JobTrackingPage : public QWidget
 	Q_OBJECT
 
 public:
-	explicit JobTrackingPage(TorqueNetworkManager *networkManager, QWidget *parent = nullptr);
+	explicit JobTrackingPage(TorqueNetworkManager *networkManager, CustomerService *customerService, QWidget *parent = nullptr);
 	~JobTrackingPage() override;
 
 	void setUserId(UserId userId);
@@ -55,6 +56,7 @@ private:
 	QString extractErrorMessage(const QByteArray &body, const QString &fallback) const;
 
 	TorqueNetworkManager *networkManager_ = nullptr;
+	CustomerService *customerService_ = nullptr;
 	UserId userId_ = -1;
 
 	QStackedWidget *stack_ = nullptr;

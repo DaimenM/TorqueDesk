@@ -365,9 +365,9 @@ JobId MechanicService::startJobFromAppointment(MechanicId mechanicId, Appointmen
         throw std::runtime_error("Appointment not found");
     }
 
-    if (appt->status != AppointmentStatus::CONFIRMED)
+    if (appt->status != AppointmentStatus::CONFIRMED && appt->status != AppointmentStatus::SCHEDULED)
     {
-        throw std::runtime_error("Can only start job from confirmed appointment");
+        throw std::runtime_error("Can only start job from confirmed or scheduled appointment");
     }
 
     db.beginTransaction();
@@ -377,8 +377,8 @@ JobId MechanicService::startJobFromAppointment(MechanicId mechanicId, Appointmen
         // create job row from appointment data
         JobId jobid = db.createJobFromAppointment(appointmentId);
 
-        // transition appointment to SCHEDULED
-        db.updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
+        // transition appointment to IN_PROGRESS once job starts
+        db.updateAppointmentStatus(appointmentId, AppointmentStatus::IN_PROGRESS);
 
         auto stages = buildDefaultStages();
         ;

@@ -934,6 +934,180 @@ TEST_F(CustomerServiceTests, UpdateAppointmentStatus_InvalidId)
                std::invalid_argument);
 }
 
+  /// @brief Verify that a mechanic can propose a new time from SCHEDULED.
+  TEST_F(CustomerServiceTests, ApplyAppointmentTransition_MechanicProposesReschedule)
+  {
+    DatabaseManager db;
+    RatingEngine r(db, 30);
+    ProfitabilityEngine p(db, 100, 0.13);
+    TestCustomerValidator v;
+    CustomerService svc(&db, r, p, v);
+
+    auto cid = createTestCustomer(db, "TC", "tc@test.com");
+    auto mid = createTestMechanic(db, "TM", "tm@test.com");
+    auto vid = createTestVehicle(svc, cid);
+    auto fid = createTestSymptomForm(svc, cid, vid);
+
+    AppointmentCreate ac;
+    ac.customerId = cid;
+    ac.mechanicId = mid;
+    ac.vehicleId = vid;
+    ac.formId = fid;
+    ac.scheduledAt = "2026-07-01T09:00:00Z";
+    ac.note = "N";
+    auto aid = svc.requestAppointment(ac);
+
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC, AppointmentStatus::SCHEDULED));
+
+    const std::string proposed = "2026-07-03T13:30:00Z";
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC,
+      AppointmentStatus::RESCHEDULE_PROPOSED, proposed,
+      std::string("Can we move this to afternoon?")));
+
+    auto dto = svc.getAppointment(aid);
+    EXPECT_EQ(dto.status, AppointmentStatus::RESCHEDULE_PROPOSED);
+    EXPECT_EQ(dto.scheduledAt, proposed);
+  }
+
+  /// @brief Verify that a mechanic can propose a new time directly from REQUESTED.
+  TEST_F(CustomerServiceTests, ApplyAppointmentTransition_MechanicProposesRescheduleFromRequested)
+  {
+    DatabaseManager db;
+    RatingEngine r(db, 30);
+    ProfitabilityEngine p(db, 100, 0.13);
+    TestCustomerValidator v;
+    CustomerService svc(&db, r, p, v);
+
+    auto cid = createTestCustomer(db, "TR", "tr@test.com");
+    auto mid = createTestMechanic(db, "MR", "mr@test.com");
+    auto vid = createTestVehicle(svc, cid);
+    auto fid = createTestSymptomForm(svc, cid, vid);
+
+    AppointmentCreate ac;
+    ac.customerId = cid;
+    ac.mechanicId = mid;
+    ac.vehicleId = vid;
+    ac.formId = fid;
+    ac.scheduledAt = "2026-07-01T09:00:00Z";
+    ac.note = "N";
+    auto aid = svc.requestAppointment(ac);
+
+    const std::string proposed = "2026-07-02T12:00:00Z";
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC,
+      AppointmentStatus::RESCHEDULE_PROPOSED, proposed,
+      std::string("Can we move this to noon?")));
+
+    auto dto = svc.getAppointment(aid);
+    EXPECT_EQ(dto.status, AppointmentStatus::RESCHEDULE_PROPOSED);
+    EXPECT_EQ(dto.scheduledAt, proposed);
+  }
+
+  /// @brief Verify that customer can accept a pending reschedule proposal.
+  TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerAcceptsReschedule)
+  {
+    DatabaseManager db;
+    RatingEngine r(db, 30);
+    ProfitabilityEngine p(db, 100, 0.13);
+    TestCustomerValidator v;
+    CustomerService svc(&db, r, p, v);
+
+    auto cid = createTestCustomer(db, "AC", "ac@test.com");
+    auto mid = createTestMechanic(db, "AM", "am@test.com");
+    auto vid = createTestVehicle(svc, cid);
+    auto fid = createTestSymptomForm(svc, cid, vid);
+
+    AppointmentCreate ac;
+    ac.customerId = cid;
+    ac.mechanicId = mid;
+    ac.vehicleId = vid;
+    ac.formId = fid;
+    ac.scheduledAt = "2026-07-01T09:00:00Z";
+    ac.note = "N";
+    auto aid = svc.requestAppointment(ac);
+
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC, AppointmentStatus::SCHEDULED));
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC,
+      AppointmentStatus::RESCHEDULE_PROPOSED,
+      std::string("2026-07-04T15:00:00Z")));
+
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, cid, UserRole::CUSTOMER, AppointmentStatus::SCHEDULED));
+
+    auto dto = svc.getAppointment(aid);
+    EXPECT_EQ(dto.status, AppointmentStatus::SCHEDULED);
+  }
+
+  /// @brief Verify that customer cannot accept unless a proposal is pending.
+  TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerAcceptIllegalState)
+  {
+    DatabaseManager db;
+    RatingEngine r(db, 30);
+    ProfitabilityEngine p(db, 100, 0.13);
+    TestCustomerValidator v;
+    CustomerService svc(&db, r, p, v);
+
+    auto cid = createTestCustomer(db, "IC", "ic@test.com");
+    auto mid = createTestMechanic(db, "IM", "im@test.com");
+    auto vid = createTestVehicle(svc, cid);
+    auto fid = createTestSymptomForm(svc, cid, vid);
+
+    AppointmentCreate ac;
+    ac.customerId = cid;
+    ac.mechanicId = mid;
+    ac.vehicleId = vid;
+    ac.formId = fid;
+    ac.scheduledAt = "2026-07-01T09:00:00Z";
+    ac.note = "N";
+    auto aid = svc.requestAppointment(ac);
+
+    EXPECT_THROW(
+      svc.applyAppointmentTransition(
+        aid, cid, UserRole::CUSTOMER, AppointmentStatus::SCHEDULED),
+      std::invalid_argument);
+  }
+
+  /// @brief Verify that non-owner customer cannot accept another customer's proposal.
+  TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerForbiddenOnOthersAppointment)
+  {
+    DatabaseManager db;
+    RatingEngine r(db, 30);
+    ProfitabilityEngine p(db, 100, 0.13);
+    TestCustomerValidator v;
+    CustomerService svc(&db, r, p, v);
+
+    auto cid = createTestCustomer(db, "OC", "oc@test.com");
+    auto otherCid = createTestCustomer(db, "OtherC", "otherc@test.com");
+    auto mid = createTestMechanic(db, "OM", "om@test.com");
+    auto vid = createTestVehicle(svc, cid);
+    auto fid = createTestSymptomForm(svc, cid, vid);
+
+    AppointmentCreate ac;
+    ac.customerId = cid;
+    ac.mechanicId = mid;
+    ac.vehicleId = vid;
+    ac.formId = fid;
+    ac.scheduledAt = "2026-07-01T09:00:00Z";
+    ac.note = "N";
+    auto aid = svc.requestAppointment(ac);
+
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC, AppointmentStatus::SCHEDULED));
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC,
+      AppointmentStatus::RESCHEDULE_PROPOSED,
+      std::string("2026-07-05T11:15:00Z")));
+
+    EXPECT_THROW(
+      svc.applyAppointmentTransition(
+        aid, otherCid, UserRole::CUSTOMER, AppointmentStatus::SCHEDULED),
+      std::runtime_error);
+  }
+
 /// @}
 
 // =====================================================================

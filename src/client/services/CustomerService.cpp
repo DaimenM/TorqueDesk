@@ -241,6 +241,26 @@ void CustomerService::bookAppointment(const QJsonObject &body)
     connect(reply, &QNetworkReply::finished, this, &CustomerService::onBookAppointmentReply);
 }
 
+void CustomerService::updateAppointmentStatus(const QJsonObject &appointment, const QString &nextStatus)
+{
+    const qint64 appointmentId = appointment.value("appointmentId").toVariant().toLongLong();
+    if (appointmentId <= 0) {
+        const QString msg = tr("Invalid appointment id.");
+        emit appointmentStatusUpdateFailed(msg);
+        emit errorOccurred(msg);
+        return;
+    }
+
+    QJsonObject payload = appointment;
+    payload["status"] = nextStatus;
+
+    m_pendingAppointmentStatus = nextStatus;
+    QNetworkReply *reply = m_network->patch(
+        QString("/appointments/%1/status").arg(appointmentId),
+        QJsonDocument(payload).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, this, &CustomerService::onUpdateAppointmentStatusReply);
+}
+
 void CustomerService::onLoadAppointmentsReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
@@ -270,4 +290,23 @@ void CustomerService::onBookAppointmentReply()
     }
 
     emit appointmentBooked(QJsonDocument::fromJson(body).object());
+}
+
+void CustomerService::onUpdateAppointmentStatusReply()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply) return;
+    reply->deleteLater();
+
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
+
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        const QString msg = NetworkUtils::extractErrorMessage(body, tr("Failed to update appointment status."));
+        emit appointmentStatusUpdateFailed(msg);
+        emit errorOccurred(msg);
+        return;
+    }
+
+    emit appointmentStatusUpdated(m_pendingAppointmentStatus);
 }

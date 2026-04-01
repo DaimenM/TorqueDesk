@@ -46,7 +46,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     mechanicSearchPage = new MechanicSearchPage(customerService, this);
     bookAppointmentPage = new BookAppointmentPage(customerService, this);
     myVehiclesPage = new MyVehiclesPage(customerService, this);
-    jobTrackingPage = new JobTrackingPage(networkManager, this);
+    jobTrackingPage = new JobTrackingPage(networkManager, customerService, this);
 
     stack->addWidget(landingPage);           // 0 – LandingIndex
     stack->addWidget(signUpPage);            // 1 – SignUpIndex

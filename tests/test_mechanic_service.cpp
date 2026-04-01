@@ -505,9 +505,30 @@ TEST_F(MechanicServiceTests, StartJobFromAppointment_HappyPath)
 
   auto jobId = svc.startJobFromAppointment(mid, apptId);
   EXPECT_GT(jobId, 0);
+
+  auto appt = db.getAppointmentById(apptId);
+  ASSERT_TRUE(appt.has_value());
+  EXPECT_EQ(appt->status, AppointmentStatus::IN_PROGRESS);
 }
 
-/// @brief Verify that startJobFromAppointment throws for non-CONFIRMED appointment.
+/// @brief Verify that startJobFromAppointment accepts SCHEDULED appointments.
+TEST_F(MechanicServiceTests, StartJobFromAppointment_ScheduledAllowed)
+{
+  DatabaseManager db;
+  MechanicService svc(db);
+
+  auto cid = createTestCustomer(db, "SA_C", "sac@test.com");
+  auto mid = createTestMechanicWithProfile(db, svc, "SA_M", "sam@test.com");
+  auto vid = createTestVehicle(db, cid);
+  auto fid = createTestSymptomForm(db, cid, vid);
+  auto apptId = createTestAppointment(db, cid, mid, vid, fid);
+  db.updateAppointmentStatus(apptId, AppointmentStatus::SCHEDULED);
+
+  auto jobId = svc.startJobFromAppointment(mid, apptId);
+  EXPECT_GT(jobId, 0);
+}
+
+/// @brief Verify that startJobFromAppointment throws for appointments that are neither CONFIRMED nor SCHEDULED.
 TEST_F(MechanicServiceTests, StartJobFromAppointment_WrongStatus)
 {
   DatabaseManager db;
