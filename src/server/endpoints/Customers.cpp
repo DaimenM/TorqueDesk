@@ -181,7 +181,11 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
     cc.email = email;
     cc.phone = phone;
     cc.passwordHash = password;
-    cc.createdAt = "rn lol";
+
+    auto now = std::chrono::system_clock::now();
+    auto time_t_now = std::chrono::system_clock::to_time_t(now);
+    
+    cc.createdAt = std::ctime(&time_t_now);
     cc.role = role;
 
     struct Result
