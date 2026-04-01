@@ -152,6 +152,11 @@ void MessagesPage::buildUI(){
     connect(m_messageInput, &QLineEdit::returnPressed, this, &MessagesPage::onSendClicked);
 }
 
+void MessagesPage::stopPolling(){
+    m_pollTimer->stop();
+    m_activeConversationId.clear();
+}
+
 void MessagesPage::loadConversations(){
     m_pollTimer->stop();
     m_activeConversationId.clear();

@@ -110,7 +110,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     // ── Messages — back goes to the right home per role ───────────────────
     connect(messagesPage, &MessagesPage::backRequested,
-            this, &MainWindow::showPostLoginPage);
+            this, [this]() {
+                messagesPage->stopPolling();
+                showPostLoginPage();
+            });
 
     // ── Profile — back goes to the right home per role ────────────────────
     connect(profilePage, &ProfilePage::backRequested,

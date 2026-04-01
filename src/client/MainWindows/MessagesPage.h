@@ -29,6 +29,7 @@ public:
     explicit MessagesPage(ChatService *chatService, QWidget *parent = nullptr);
     ~MessagesPage() override;
     void loadConversations();
+    void stopPolling();
 
 signals:
     void backRequested();
