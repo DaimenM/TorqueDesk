@@ -18,8 +18,8 @@ public:
     // ---- Appointments (mechanic side) ----
 
     void loadAppointments(UserId mechanicId);
-    void acceptAppointment(const QString &appointmentId);
-    void declineAppointment(const QString &appointmentId);
+    void acceptAppointment(const QString &appointmentId, UserId customerId, UserId mechanicId);
+    void declineAppointment(const QString &appointmentId, UserId customerId, UserId mechanicId);
 
     // ---- Jobs ----
 

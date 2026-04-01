@@ -13,6 +13,7 @@ class QListWidgetItem;
 class QLabel;
 class QPushButton;
 class QStackedWidget;
+class QJsonArray;
 class MechanicService;
 
 class MyAppointmentsPage : public QWidget {
@@ -29,10 +30,12 @@ public:
         void backRequested();
 
 private slots:
-    void onAppointmentsLoaded(const QJsonArray &appts);
+    void onAppointmentsLoaded(const QJsonArray &appointments);
     void onAppointmentSelected(QListWidgetItem *item);
     void onAcceptClicked();
     void onDeclineClicked();
+    void onAppointmentAccepted();
+    void onAppointmentDeclined();
 
 private:
     void buildUI();

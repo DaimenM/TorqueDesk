@@ -4,6 +4,21 @@
 #include <QNetworkReply>
 #include <QJsonDocument>
 
+namespace {
+QByteArray makeAppointmentStatusBody(const QString &appointmentId,
+                                     UserId customerId,
+                                     UserId mechanicId,
+                                     const QString &status)
+{
+    QJsonObject body;
+    body["appointmentId"] = appointmentId.toLongLong();
+    body["customerId"] = static_cast<qint64>(customerId);
+    body["mechanicId"] = static_cast<qint64>(mechanicId);
+    body["status"] = status;
+    return QJsonDocument(body).toJson(QJsonDocument::Compact);
+}
+} // namespace
+
 MechanicService::MechanicService(TorqueNetworkManager *network, QObject *parent)
     : QObject(parent), m_network(network)
 {
@@ -18,17 +33,19 @@ void MechanicService::loadAppointments(UserId mechanicId)
     connect(reply, &QNetworkReply::finished, this, &MechanicService::onLoadAppointmentsReply);
 }
 
-void MechanicService::acceptAppointment(const QString &appointmentId)
+void MechanicService::acceptAppointment(const QString &appointmentId, UserId customerId, UserId mechanicId)
 {
-    QNetworkReply *reply = m_network->post(
-        QString("/appointments/%1/accept").arg(appointmentId), {});
+    QNetworkReply *reply = m_network->patch(
+        QString("/appointments/%1/status").arg(appointmentId),
+        makeAppointmentStatusBody(appointmentId, customerId, mechanicId, QStringLiteral("SCHEDULED")));
     connect(reply, &QNetworkReply::finished, this, &MechanicService::onAcceptAppointmentReply);
 }
 
-void MechanicService::declineAppointment(const QString &appointmentId)
+void MechanicService::declineAppointment(const QString &appointmentId, UserId customerId, UserId mechanicId)
 {
-    QNetworkReply *reply = m_network->post(
-        QString("/appointments/%1/decline").arg(appointmentId), {});
+    QNetworkReply *reply = m_network->patch(
+        QString("/appointments/%1/status").arg(appointmentId),
+        makeAppointmentStatusBody(appointmentId, customerId, mechanicId, QStringLiteral("CANCELLED")));
     connect(reply, &QNetworkReply::finished, this, &MechanicService::onDeclineAppointmentReply);
 }
 

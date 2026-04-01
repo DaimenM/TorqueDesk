@@ -14,6 +14,7 @@
 #include <QStackedWidget>
 #include <QFrame>
 #include <QFont>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
 
@@ -22,17 +23,16 @@ MyAppointmentsPage::MyAppointmentsPage(MechanicService *service, QWidget *parent
 {
     buildUI();
 
-    // Service signals
+    if (!m_service) {
+        return;
+    }
+
     connect(m_service, &MechanicService::appointmentsLoaded,
             this, &MyAppointmentsPage::onAppointmentsLoaded);
-    connect(m_service, &MechanicService::appointmentAccepted, this, [this]() {
-        showList();
-        loadAppointments();
-    });
-    connect(m_service, &MechanicService::appointmentDeclined, this, [this]() {
-        showList();
-        loadAppointments();
-    });
+    connect(m_service, &MechanicService::appointmentAccepted,
+            this, &MyAppointmentsPage::onAppointmentAccepted);
+    connect(m_service, &MechanicService::appointmentDeclined,
+            this, &MyAppointmentsPage::onAppointmentDeclined);
     connect(m_service, &MechanicService::errorOccurred, this, [this](const QString &msg) {
         m_acceptButton->setEnabled(true);
         m_declineButton->setEnabled(true);
@@ -174,7 +174,7 @@ void MyAppointmentsPage::buildUI()
 
 void MyAppointmentsPage::loadAppointments()
 {
-    if (m_mechanicId <= 0) return;
+    if (!m_service || m_mechanicId <= 0) return;
     m_list->clear();
     m_emptyLabel->setVisible(false);
     m_errorLabel->setVisible(false);
@@ -259,18 +259,38 @@ void MyAppointmentsPage::showDetail(const QString &appointmentId,
 
 void MyAppointmentsPage::onAcceptClicked()
 {
-    if (m_selectedAppointmentId.isEmpty() || m_selectedCustomerId <= 0 || m_selectedMechanicId <= 0) return;
+    if (!m_service || m_selectedAppointmentId.isEmpty() || m_selectedCustomerId <= 0 || m_selectedMechanicId <= 0) return;
     m_acceptButton->setEnabled(false);
     m_declineButton->setEnabled(false);
+    m_errorLabel->setVisible(false);
 
-    m_service->acceptAppointment(m_selectedAppointmentId);
+    m_service->acceptAppointment(m_selectedAppointmentId, m_selectedCustomerId, m_selectedMechanicId);
 }
 
 void MyAppointmentsPage::onDeclineClicked()
 {
-    if (m_selectedAppointmentId.isEmpty() || m_selectedCustomerId <= 0 || m_selectedMechanicId <= 0) return;
+    if (!m_service || m_selectedAppointmentId.isEmpty() || m_selectedCustomerId <= 0 || m_selectedMechanicId <= 0) return;
     m_acceptButton->setEnabled(false);
     m_declineButton->setEnabled(false);
+    m_errorLabel->setVisible(false);
 
-    m_service->declineAppointment(m_selectedAppointmentId);
+    m_service->declineAppointment(m_selectedAppointmentId, m_selectedCustomerId, m_selectedMechanicId);
+}
+
+void MyAppointmentsPage::onAppointmentAccepted()
+{
+    m_acceptButton->setEnabled(true);
+    m_declineButton->setEnabled(true);
+
+    showList();
+    loadAppointments();
+}
+
+void MyAppointmentsPage::onAppointmentDeclined()
+{
+    m_acceptButton->setEnabled(true);
+    m_declineButton->setEnabled(true);
+
+    showList();
+    loadAppointments();
 }
