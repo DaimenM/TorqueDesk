@@ -3,7 +3,7 @@
 //
 
 #include "MyAppointmentsPage.h"
-#include "../api/TorqueNetworkManager.h"
+#include "../services/MechanicService.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -14,43 +14,31 @@
 #include <QStackedWidget>
 #include <QFrame>
 #include <QFont>
-#include <QNetworkReply>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
-#include <QDebug>
 
-namespace {
-QString extractErrorMessage(const QByteArray &body, const QString &fallback)
-{
-    if (body.isEmpty()) {
-        return fallback;
-    }
-
-    const QJsonDocument doc = QJsonDocument::fromJson(body);
-    if (doc.isObject()) {
-        const QJsonObject obj = doc.object();
-        const QString message = obj.value("error").toString(
-            obj.value("message").toString(
-                obj.value("detail").toString()));
-        if (!message.trimmed().isEmpty()) {
-            return message;
-        }
-    }
-
-    const QString plain = QString::fromUtf8(body).trimmed();
-    if (!plain.isEmpty() && !plain.startsWith('<')) {
-        return plain;
-    }
-
-    return fallback;
-}
-} // namespace
-
-MyAppointmentsPage::MyAppointmentsPage(TorqueNetworkManager *network, QWidget *parent)
-    : QWidget(parent), m_network(network)
+MyAppointmentsPage::MyAppointmentsPage(MechanicService *service, QWidget *parent)
+    : QWidget(parent), m_service(service)
 {
     buildUI();
+
+    // Service signals
+    connect(m_service, &MechanicService::appointmentsLoaded,
+            this, &MyAppointmentsPage::onAppointmentsLoaded);
+    connect(m_service, &MechanicService::appointmentAccepted, this, [this]() {
+        showList();
+        loadAppointments();
+    });
+    connect(m_service, &MechanicService::appointmentDeclined, this, [this]() {
+        showList();
+        loadAppointments();
+    });
+    connect(m_service, &MechanicService::errorOccurred, this, [this](const QString &msg) {
+        m_acceptButton->setEnabled(true);
+        m_declineButton->setEnabled(true);
+        m_errorLabel->setText(msg);
+        m_errorLabel->setVisible(true);
+    });
 }
 
 MyAppointmentsPage::~MyAppointmentsPage() = default;
@@ -191,28 +179,11 @@ void MyAppointmentsPage::loadAppointments()
     m_emptyLabel->setVisible(false);
     m_errorLabel->setVisible(false);
 
-    QNetworkReply *reply = m_network->get(
-        QString("/mechanics/%1/appointments").arg(m_mechanicId));
-    connect(reply, &QNetworkReply::finished, this, &MyAppointmentsPage::onAppointmentsReply);
+    m_service->loadAppointments(m_mechanicId);
 }
 
-void MyAppointmentsPage::onAppointmentsReply()
+void MyAppointmentsPage::onAppointmentsLoaded(const QJsonArray &appts)
 {
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-    qDebug() << "Appointments reply — status:" << status << "body:" << body;
-
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
-        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to load appointments.")));
-        m_errorLabel->setVisible(true);
-        return;
-    }
-
-    const QJsonArray appts = QJsonDocument::fromJson(body).array();
     m_list->clear();
 
     if (appts.isEmpty()) {
@@ -286,9 +257,7 @@ void MyAppointmentsPage::onAcceptClicked()
     m_acceptButton->setEnabled(false);
     m_declineButton->setEnabled(false);
 
-    QNetworkReply *reply = m_network->post(
-        QString("/appointments/%1/accept").arg(m_selectedAppointmentId), {});
-    connect(reply, &QNetworkReply::finished, this, &MyAppointmentsPage::onAcceptReply);
+    m_service->acceptAppointment(m_selectedAppointmentId);
 }
 
 void MyAppointmentsPage::onDeclineClicked()
@@ -297,53 +266,5 @@ void MyAppointmentsPage::onDeclineClicked()
     m_acceptButton->setEnabled(false);
     m_declineButton->setEnabled(false);
 
-    QNetworkReply *reply = m_network->post(
-        QString("/appointments/%1/decline").arg(m_selectedAppointmentId), {});
-    connect(reply, &QNetworkReply::finished, this, &MyAppointmentsPage::onDeclineReply);
-}
-
-void MyAppointmentsPage::onAcceptReply()
-{
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-    qDebug() << "Accept reply — status:" << status << "body:" << body;
-
-    m_acceptButton->setEnabled(true);
-    m_declineButton->setEnabled(true);
-
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
-        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to accept appointment.")));
-        m_errorLabel->setVisible(true);
-        return;
-    }
-
-    showList();
-    loadAppointments();
-}
-
-void MyAppointmentsPage::onDeclineReply()
-{
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-    qDebug() << "Decline reply — status:" << status << "body:" << body;
-
-    m_acceptButton->setEnabled(true);
-    m_declineButton->setEnabled(true);
-
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
-        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to decline appointment.")));
-        m_errorLabel->setVisible(true);
-        return;
-    }
-
-    showList();
-    loadAppointments();
+    m_service->declineAppointment(m_selectedAppointmentId);
 }

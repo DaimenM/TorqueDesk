@@ -3,7 +3,7 @@
 //
 
 #include "MyJobsPage.h"
-#include "../api/TorqueNetworkManager.h"
+#include "../services/MechanicService.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -13,16 +13,20 @@
 #include <QPushButton>
 #include <QFrame>
 #include <QFont>
-#include <QNetworkReply>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
-#include <QDebug>
 
-MyJobsPage::MyJobsPage(TorqueNetworkManager *network, QWidget *parent)
-    : QWidget(parent), m_network(network)
+MyJobsPage::MyJobsPage(MechanicService *service, QWidget *parent)
+    : QWidget(parent), m_service(service)
 {
     buildUI();
+
+    connect(m_service, &MechanicService::jobsLoaded,
+            this, &MyJobsPage::onJobsLoaded);
+    connect(m_service, &MechanicService::errorOccurred, this, [this](const QString &msg) {
+        m_errorLabel->setText(msg);
+        m_errorLabel->setVisible(true);
+    });
 }
 
 MyJobsPage::~MyJobsPage() = default;
@@ -97,28 +101,11 @@ void MyJobsPage::loadJobs()
     m_emptyLabel->setVisible(false);
     m_errorLabel->setVisible(false);
 
-    QNetworkReply *reply = m_network->get(
-        QString("/mechanics/%1/jobs").arg(m_mechanicId));
-    connect(reply, &QNetworkReply::finished, this, &MyJobsPage::onJobsReply);
+    m_service->loadJobs(m_mechanicId);
 }
 
-void MyJobsPage::onJobsReply()
+void MyJobsPage::onJobsLoaded(const QJsonArray &jobs)
 {
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-    qDebug() << "Jobs reply — status:" << status << "body:" << body;
-
-    if (reply->error() != QNetworkReply::NoError) {
-        m_errorLabel->setText(tr("Failed to load jobs."));
-        m_errorLabel->setVisible(true);
-        return;
-    }
-
-    const QJsonArray jobs = QJsonDocument::fromJson(body).array();
     m_list->clear();
 
     if (jobs.isEmpty()) {

@@ -58,6 +58,8 @@ add_executable(TorqueClient
         api/TorqueNetworkManager.cpp
         services/AuthService.cpp
         services/ChatService.cpp
+        services/CustomerService.cpp
+        services/MechanicService.cpp
 )
 
 target_link_libraries(TorqueClient

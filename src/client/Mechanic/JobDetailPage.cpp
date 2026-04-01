@@ -3,7 +3,7 @@
 //
 
 #include "JobDetailPage.h"
-#include "../api/TorqueNetworkManager.h"
+#include "../services/MechanicService.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -15,43 +15,37 @@
 #include <QComboBox>
 #include <QFrame>
 #include <QFont>
-#include <QNetworkReply>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
-#include <QDebug>
 
-namespace {
-QString extractErrorMessage(const QByteArray &body, const QString &fallback)
-{
-    if (body.isEmpty()) {
-        return fallback;
-    }
-
-    const QJsonDocument doc = QJsonDocument::fromJson(body);
-    if (doc.isObject()) {
-        const QJsonObject obj = doc.object();
-        const QString message = obj.value("error").toString(
-            obj.value("message").toString(
-                obj.value("detail").toString()));
-        if (!message.trimmed().isEmpty()) {
-            return message;
-        }
-    }
-
-    const QString plain = QString::fromUtf8(body).trimmed();
-    if (!plain.isEmpty() && !plain.startsWith('<')) {
-        return plain;
-    }
-
-    return fallback;
-}
-} // namespace
-
-JobDetailPage::JobDetailPage(TorqueNetworkManager *network, QWidget *parent)
-    : QWidget(parent), m_network(network)
+JobDetailPage::JobDetailPage(MechanicService *service, QWidget *parent)
+    : QWidget(parent), m_service(service)
 {
     buildUI();
+
+    connect(m_service, &MechanicService::jobLoaded,
+            this, &JobDetailPage::onJobLoaded);
+    connect(m_service, &MechanicService::stageUpdated, this, [this]() {
+        m_statusLabel->setText(tr("Stage updated."));
+        m_statusLabel->setVisible(true);
+        setActionsEnabled(true);
+        loadJob(m_jobId);
+    });
+    connect(m_service, &MechanicService::jobCompleted, this, [this]() {
+        m_statusLabel->setText(tr("Job marked as complete."));
+        m_statusLabel->setVisible(true);
+        setActionsEnabled(true);
+        loadJob(m_jobId);
+    });
+    connect(m_service, &MechanicService::noteAdded, this, [this]() {
+        setActionsEnabled(true);
+        loadJob(m_jobId);
+    });
+    connect(m_service, &MechanicService::errorOccurred, this, [this](const QString &msg) {
+        setActionsEnabled(true);
+        m_errorLabel->setText(msg);
+        m_errorLabel->setVisible(true);
+    });
 }
 
 JobDetailPage::~JobDetailPage() = default;
@@ -198,28 +192,11 @@ void JobDetailPage::loadJob(int jobId)
     m_progressLabel->setText(tr("Loading..."));
     m_startedLabel->setText(tr("Loading..."));
 
-    QNetworkReply *reply = m_network->get(QString("/jobs/%1").arg(m_jobId));
-    connect(reply, &QNetworkReply::finished, this, &JobDetailPage::onJobReply);
+    m_service->loadJobDetail(m_jobId);
 }
 
-void JobDetailPage::onJobReply()
+void JobDetailPage::onJobLoaded(const QJsonObject &j)
 {
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-    qDebug() << "Job detail reply — status:" << status << "body:" << body;
-
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
-        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to load job details.")));
-        m_errorLabel->setVisible(true);
-        return;
-    }
-
-    const QJsonObject j = QJsonDocument::fromJson(body).object();
-
     m_customerLabel->setText(j["customerName"].toString(tr("N/A")));
     m_vehicleLabel->setText(j["vehicleDescription"].toString(tr("N/A")));
     m_stageLabel->setText(j["currentStage"].toString(tr("N/A")));
@@ -266,10 +243,7 @@ void JobDetailPage::onUpdateStageClicked()
 
     setActionsEnabled(false);
 
-    QNetworkReply *reply = m_network->patch(
-        QString("/jobs/%1/stage").arg(m_jobId),
-        QJsonDocument(body).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, &JobDetailPage::onUpdateStageReply);
+    m_service->updateJobStage(m_jobId, body);
 }
 
 void JobDetailPage::onMarkCompleteClicked()
@@ -281,10 +255,7 @@ void JobDetailPage::onMarkCompleteClicked()
 
     setActionsEnabled(false);
 
-    QNetworkReply *reply = m_network->post(
-        QString("/jobs/%1/complete").arg(m_jobId),
-        QJsonDocument(body).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, &JobDetailPage::onCompleteReply);
+    m_service->completeJob(m_jobId, body);
 }
 
 void JobDetailPage::onAddNoteClicked()
@@ -297,75 +268,8 @@ void JobDetailPage::onAddNoteClicked()
 
     setActionsEnabled(false);
 
-    QNetworkReply *reply = m_network->post(
-        QString("/jobs/%1/notes").arg(m_jobId),
-        QJsonDocument(body).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, &JobDetailPage::onAddNoteReply);
+    m_service->addNote(m_jobId, body);
     m_noteInput->clear();
-}
-
-void JobDetailPage::onUpdateStageReply()
-{
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-    setActionsEnabled(true);
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-    qDebug() << "Update stage reply — status:" << status << "body:" << body;
-
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
-        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to update stage.")));
-        m_errorLabel->setVisible(true);
-        return;
-    }
-
-    m_statusLabel->setText(tr("Stage updated."));
-    m_statusLabel->setVisible(true);
-    loadJob(m_jobId); // refresh
-}
-
-void JobDetailPage::onCompleteReply()
-{
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-    setActionsEnabled(true);
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-    qDebug() << "Complete reply — status:" << status << "body:" << body;
-
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
-        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to mark job complete.")));
-        m_errorLabel->setVisible(true);
-        return;
-    }
-
-    m_statusLabel->setText(tr("Job marked as complete."));
-    m_statusLabel->setVisible(true);
-    loadJob(m_jobId); // refresh
-}
-
-void JobDetailPage::onAddNoteReply()
-{
-    auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
-    reply->deleteLater();
-    setActionsEnabled(true);
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
-    qDebug() << "Add note reply — status:" << status << "body:" << body;
-
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
-        m_errorLabel->setText(extractErrorMessage(body, tr("Failed to add note.")));
-        m_errorLabel->setVisible(true);
-        return;
-    }
-
-    loadJob(m_jobId); // refresh to show new note
 }
 
 void JobDetailPage::setActionsEnabled(bool enabled)

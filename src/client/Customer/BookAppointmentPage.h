@@ -8,14 +8,14 @@ class QDateTimeEdit;
 class QTextEdit;
 class QPushButton;
 class QLabel;
-class TorqueNetworkManager;
+class CustomerService;
 
 class BookAppointmentPage : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit BookAppointmentPage(TorqueNetworkManager *nm, QWidget *parent = nullptr);
+    explicit BookAppointmentPage(CustomerService *service, QWidget *parent = nullptr);
     ~BookAppointmentPage() override;
 
     void setContext(UserId customerId, VehicleId vehicleId,
@@ -29,7 +29,7 @@ private slots:
     void onBook();
 
 private:
-    TorqueNetworkManager *networkManager_;
+    CustomerService *service_;
     UserId customerId_ = -1;
     VehicleId vehicleId_ = -1;
     SymptomFormId formId_ = -1;

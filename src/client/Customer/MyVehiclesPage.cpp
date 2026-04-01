@@ -1,6 +1,6 @@
 #include "MyVehiclesPage.h"
 
-#include "../api/TorqueNetworkManager.h"
+#include "../services/CustomerService.h"
 
 #include <algorithm>
 
@@ -15,16 +15,14 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
 
-MyVehiclesPage::MyVehiclesPage(TorqueNetworkManager *networkManager, QWidget *parent)
-	: QWidget(parent), networkManager_(networkManager)
+MyVehiclesPage::MyVehiclesPage(CustomerService *service, QWidget *parent)
+	: QWidget(parent), service_(service)
 {
 	auto *mainLayout = new QVBoxLayout(this);
 	mainLayout->setContentsMargins(40, 40, 40, 40);
@@ -73,6 +71,16 @@ MyVehiclesPage::MyVehiclesPage(TorqueNetworkManager *networkManager, QWidget *pa
 			this, &MyVehiclesPage::onAddVehicleClicked);
 	connect(backButton_, &QPushButton::clicked,
 			this, &MyVehiclesPage::backRequested);
+
+	// Service signals
+	connect(service_, &CustomerService::vehiclesLoaded,
+			this, &MyVehiclesPage::populateTable);
+	connect(service_, &CustomerService::vehicleAdded,
+			this, &MyVehiclesPage::loadPage);
+	connect(service_, &CustomerService::vehicleUpdated,
+			this, &MyVehiclesPage::loadPage);
+	connect(service_, &CustomerService::vehicleDeleted,
+			this, &MyVehiclesPage::loadPage);
 }
 
 MyVehiclesPage::~MyVehiclesPage() = default;
@@ -96,29 +104,7 @@ void MyVehiclesPage::loadPage()
 		return;
 	}
 
-	auto *reply = networkManager_->get(QString("/users/%1/vehicles").arg(userId_));
-	connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-		reply->deleteLater();
-
-		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-		const QByteArray body = reply->readAll();
-		if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
-		{
-			showError(extractErrorMessage(body, tr("Failed to load vehicles.")));
-			populateTable(QJsonArray{});
-			return;
-		}
-
-		const QJsonDocument doc = QJsonDocument::fromJson(body);
-		if (!doc.isArray())
-		{
-			showError(tr("Failed to load vehicles."));
-			populateTable(QJsonArray{});
-			return;
-		}
-
-		populateTable(doc.array());
-	});
+	service_->loadVehicles(userId_);
 }
 
 void MyVehiclesPage::onAddVehicleClicked()
@@ -172,9 +158,32 @@ void MyVehiclesPage::onAddVehicleClicked()
 	auto *addButton = buttons->addButton(tr("Add Vehicle"), QDialogButtonBox::AcceptRole);
 	rootLayout->addWidget(buttons);
 
-	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+	// Temporary error connection for this dialog
+	auto errorConn = std::make_shared<QMetaObject::Connection>();
+	*errorConn = connect(service_, &CustomerService::errorOccurred, dialog,
+		[addButton, dialogErrorLabel, errorConn](const QString &msg) {
+			addButton->setEnabled(true);
+			dialogErrorLabel->setText(msg);
+			dialogErrorLabel->setVisible(true);
+			QObject::disconnect(*errorConn);
+		});
+
+	auto addedConn = std::make_shared<QMetaObject::Connection>();
+	*addedConn = connect(service_, &CustomerService::vehicleAdded, dialog,
+		[dialog, errorConn, addedConn]() {
+			QObject::disconnect(*errorConn);
+			QObject::disconnect(*addedConn);
+			dialog->accept();
+		});
+
+	connect(buttons, &QDialogButtonBox::rejected, dialog, [dialog, errorConn, addedConn]() {
+		QObject::disconnect(*errorConn);
+		QObject::disconnect(*addedConn);
+		dialog->reject();
+	});
+
 	connect(addButton, &QPushButton::clicked, this,
-			[this, dialog, vinEdit, makeEdit, modelEdit, yearSpin, mileageSpin, dialogErrorLabel, addButton]() {
+			[this, vinEdit, makeEdit, modelEdit, yearSpin, mileageSpin, dialogErrorLabel, addButton]() {
 				const QString vin = vinEdit->text().trimmed().toUpper();
 				const QString make = makeEdit->text().trimmed();
 				const QString model = modelEdit->text().trimmed();
@@ -208,28 +217,7 @@ void MyVehiclesPage::onAddVehicleClicked()
 				body["year"] = yearSpin->value();
 				body["mileage"] = mileageSpin->value();
 
-				auto *reply = networkManager_->post(
-					QString("/users/%1/vehicles").arg(userId_),
-					QJsonDocument(body).toJson(QJsonDocument::Compact));
-
-				connect(reply, &QNetworkReply::finished, this,
-						[this, reply, dialog, dialogErrorLabel, addButton]() {
-							reply->deleteLater();
-
-							const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-							const QByteArray responseBody = reply->readAll();
-							if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
-							{
-								addButton->setEnabled(true);
-								dialogErrorLabel->setText(
-									extractErrorMessage(responseBody, tr("Failed to add vehicle.")));
-								dialogErrorLabel->setVisible(true);
-								return;
-							}
-
-							dialog->accept();
-							loadPage();
-						});
+				service_->addVehicle(userId_, body);
 			});
 
 	dialog->open();
@@ -295,9 +283,32 @@ void MyVehiclesPage::onEditVehicleClicked(VehicleId vehicleId,
 	auto *saveButton = buttons->addButton(tr("Save Changes"), QDialogButtonBox::AcceptRole);
 	rootLayout->addWidget(buttons);
 
-	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+	// Temporary error connection for this dialog
+	auto errorConn = std::make_shared<QMetaObject::Connection>();
+	*errorConn = connect(service_, &CustomerService::errorOccurred, dialog,
+		[saveButton, dialogErrorLabel, errorConn](const QString &msg) {
+			saveButton->setEnabled(true);
+			dialogErrorLabel->setText(msg);
+			dialogErrorLabel->setVisible(true);
+			QObject::disconnect(*errorConn);
+		});
+
+	auto updatedConn = std::make_shared<QMetaObject::Connection>();
+	*updatedConn = connect(service_, &CustomerService::vehicleUpdated, dialog,
+		[dialog, errorConn, updatedConn]() {
+			QObject::disconnect(*errorConn);
+			QObject::disconnect(*updatedConn);
+			dialog->accept();
+		});
+
+	connect(buttons, &QDialogButtonBox::rejected, dialog, [dialog, errorConn, updatedConn]() {
+		QObject::disconnect(*errorConn);
+		QObject::disconnect(*updatedConn);
+		dialog->reject();
+	});
+
 	connect(saveButton, &QPushButton::clicked, this,
-			[this, dialog, vehicleId, vinEdit, makeEdit, modelEdit, yearSpin, mileageSpin, dialogErrorLabel, saveButton]() {
+			[this, vehicleId, vinEdit, makeEdit, modelEdit, yearSpin, mileageSpin, dialogErrorLabel, saveButton]() {
 				const QString nextVin = vinEdit->text().trimmed().toUpper();
 				const QString nextMake = makeEdit->text().trimmed();
 				const QString nextModel = modelEdit->text().trimmed();
@@ -332,28 +343,7 @@ void MyVehiclesPage::onEditVehicleClicked(VehicleId vehicleId,
 				body["mileage"] = mileageSpin->value();
 				body["customerId"] = static_cast<qint64>(userId_);
 
-				auto *reply = networkManager_->patch(
-					QString("/vehicles/%1").arg(vehicleId),
-					QJsonDocument(body).toJson(QJsonDocument::Compact));
-
-				connect(reply, &QNetworkReply::finished, this,
-						[this, reply, dialog, dialogErrorLabel, saveButton]() {
-							reply->deleteLater();
-
-							const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-							const QByteArray responseBody = reply->readAll();
-							if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
-							{
-								saveButton->setEnabled(true);
-								dialogErrorLabel->setText(
-									extractErrorMessage(responseBody, tr("Failed to update vehicle.")));
-								dialogErrorLabel->setVisible(true);
-								return;
-							}
-
-							dialog->accept();
-							loadPage();
-						});
+				service_->updateVehicle(vehicleId, body);
 			});
 
 	dialog->open();
@@ -374,21 +364,7 @@ void MyVehiclesPage::onDeleteVehicleClicked(VehicleId vehicleId)
 	if (answer != QMessageBox::Yes)
 		return;
 
-	auto *reply = networkManager_->deleteResource(QString("/vehicles/%1").arg(vehicleId));
-	connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-		reply->deleteLater();
-
-		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-		const QByteArray responseBody = reply->readAll();
-		if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
-		{
-			showError(extractErrorMessage(responseBody, tr("Failed to delete vehicle.")));
-			return;
-		}
-
-		showError(QString());
-		loadPage();
-	});
+	service_->deleteVehicle(vehicleId);
 }
 
 void MyVehiclesPage::populateTable(const QJsonArray &vehicles)
@@ -467,33 +443,4 @@ void MyVehiclesPage::showError(const QString &message)
 		errorLabel_->setText(message);
 		errorLabel_->setVisible(true);
 	}
-}
-
-QString MyVehiclesPage::extractErrorMessage(const QByteArray &body, const QString &fallback) const
-{
-	if (body.isEmpty())
-	{
-		return fallback;
-	}
-
-	const QJsonDocument doc = QJsonDocument::fromJson(body);
-	if (doc.isObject())
-	{
-		const QJsonObject obj = doc.object();
-		const QString message = obj.value("error").toString(
-			obj.value("message").toString(
-				obj.value("detail").toString()));
-		if (!message.trimmed().isEmpty())
-		{
-			return message;
-		}
-	}
-
-	const QString plain = QString::fromUtf8(body).trimmed();
-	if (!plain.isEmpty() && !plain.startsWith('<'))
-	{
-		return plain;
-	}
-
-	return fallback;
 }

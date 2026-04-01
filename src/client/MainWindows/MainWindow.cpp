@@ -7,6 +7,8 @@
 #include "../api/TorqueNetworkManager.h"
 #include "../services/AuthService.h"
 #include "../services/ChatService.h"
+#include "../services/CustomerService.h"
+#include "../services/MechanicService.h"
 #include "HomePage.h"
 #include "LandingPage.h"
 #include "LoginPage.h"
@@ -25,6 +27,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     networkManager = new TorqueNetworkManager(this);
     authService = new AuthService(networkManager, this);
     chatService = new ChatService(networkManager, this);
+    customerService = new CustomerService(networkManager, this);
+    mechanicService = new MechanicService(networkManager, this);
 
     stack = new QStackedWidget(this);
     setCentralWidget(stack);
@@ -36,11 +40,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     homePage = new HomePage(this);
     messagesPage = new MessagesPage(chatService, this);
     profilePage = new ProfilePage(networkManager, this);
-    mechanicDashboardPage = new MechanicDashboardPage(networkManager, this);
-    symptomFormPage = new SymptomFormPage(networkManager, this);
-    mechanicSearchPage = new MechanicSearchPage(networkManager, this);
-    bookAppointmentPage = new BookAppointmentPage(networkManager, this);
-    myVehiclesPage = new MyVehiclesPage(networkManager, this);
+    mechanicDashboardPage = new MechanicDashboardPage(mechanicService, this);
+    symptomFormPage = new SymptomFormPage(customerService, this);
+    mechanicSearchPage = new MechanicSearchPage(customerService, this);
+    bookAppointmentPage = new BookAppointmentPage(customerService, this);
+    myVehiclesPage = new MyVehiclesPage(customerService, this);
 
     stack->addWidget(landingPage);           // 0 – LandingIndex
     stack->addWidget(signUpPage);            // 1 – SignUpIndex

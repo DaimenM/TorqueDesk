@@ -13,13 +13,13 @@ class QPushButton;
 class QListWidget;
 class QLineEdit;
 class QComboBox;
-class TorqueNetworkManager;
+class MechanicService;
 
 class JobDetailPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit JobDetailPage(TorqueNetworkManager *network, QWidget *parent = nullptr);
+    explicit JobDetailPage(MechanicService *service, QWidget *parent = nullptr);
     ~JobDetailPage() override;
 
     void setMechanicId(UserId mechanicId);
@@ -29,10 +29,7 @@ public:
         void backRequested();
 
 private slots:
-    void onJobReply();
-    void onUpdateStageReply();
-    void onCompleteReply();
-    void onAddNoteReply();
+    void onJobLoaded(const QJsonObject &job);
     void onUpdateStageClicked();
     void onMarkCompleteClicked();
     void onAddNoteClicked();
@@ -41,7 +38,7 @@ private:
     void buildUI();
     void setActionsEnabled(bool enabled);
 
-    TorqueNetworkManager *m_network    = nullptr;
+    MechanicService      *m_service    = nullptr;
     UserId                m_mechanicId = -1;
     int                   m_jobId      = -1;
 

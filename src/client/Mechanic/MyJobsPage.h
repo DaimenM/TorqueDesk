@@ -12,13 +12,13 @@ class QListWidget;
 class QListWidgetItem;
 class QLabel;
 class QPushButton;
-class TorqueNetworkManager;
+class MechanicService;
 
 class MyJobsPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit MyJobsPage(TorqueNetworkManager *network, QWidget *parent = nullptr);
+    explicit MyJobsPage(MechanicService *service, QWidget *parent = nullptr);
     ~MyJobsPage() override;
 
     void setMechanicId(UserId mechanicId);
@@ -29,13 +29,13 @@ public:
     void jobSelected(int jobId);
 
 private slots:
-    void onJobsReply();
+    void onJobsLoaded(const QJsonArray &jobs);
     void onItemClicked(QListWidgetItem *item);
 
 private:
     void buildUI();
 
-    TorqueNetworkManager *m_network    = nullptr;
+    MechanicService      *m_service    = nullptr;
     UserId                m_mechanicId = -1;
 
     QListWidget *m_list       = nullptr;

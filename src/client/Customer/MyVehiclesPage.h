@@ -5,7 +5,7 @@
 
 #include "torquedesk/Types.h"
 
-class TorqueNetworkManager;
+class CustomerService;
 class QLabel;
 class QPushButton;
 class QTableWidget;
@@ -17,7 +17,7 @@ class MyVehiclesPage : public QWidget
 	Q_OBJECT
 
 public:
-	explicit MyVehiclesPage(TorqueNetworkManager *networkManager, QWidget *parent = nullptr);
+	explicit MyVehiclesPage(CustomerService *service, QWidget *parent = nullptr);
 	~MyVehiclesPage() override;
 
 	void setUserId(UserId userId);
@@ -39,9 +39,8 @@ private slots:
 private:
 	void populateTable(const QJsonArray &vehicles);
 	void showError(const QString &message);
-	QString extractErrorMessage(const QByteArray &body, const QString &fallback) const;
 
-	TorqueNetworkManager *networkManager_ = nullptr;
+	CustomerService *service_ = nullptr;
 	UserId userId_ = -1;
 
 	QLabel *titleLabel_ = nullptr;

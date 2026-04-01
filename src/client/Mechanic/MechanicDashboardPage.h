@@ -11,7 +11,7 @@
 class QLabel;
 class QPushButton;
 class QStackedWidget;
-class TorqueNetworkManager;
+class MechanicService;
 class MyAppointmentsPage;
 class MyJobsPage;
 class JobDetailPage;
@@ -20,7 +20,7 @@ class MechanicDashboardPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit MechanicDashboardPage(TorqueNetworkManager *network, QWidget *parent = nullptr);
+    explicit MechanicDashboardPage(MechanicService *service, QWidget *parent = nullptr);
     ~MechanicDashboardPage() override;
 
     void setMechanicId(UserId mechanicId);
@@ -38,7 +38,7 @@ private:
     void showJobs();
     void showJobDetail(int jobId);
 
-    TorqueNetworkManager  *m_network    = nullptr;
+    MechanicService       *m_service    = nullptr;
     int m_mechanicId = -1;
 
     enum DashIndex { HubIndex = 0, AppointmentsIndex = 1, JobsIndex = 2, JobDetailIndex = 3 };

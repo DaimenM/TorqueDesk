@@ -1,6 +1,5 @@
 #include "SymptomFormPage.h"
-#include "../api/TorqueNetworkManager.h"
-#include "torquedesk/Json.h"
+#include "../services/CustomerService.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -10,8 +9,6 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QMessageBox>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QJsonDocument>
@@ -19,8 +16,8 @@
 #include <QJsonObject>
 #include <QSet>
 
-SymptomFormPage::SymptomFormPage(TorqueNetworkManager *nm, QWidget *parent)
-    : QWidget(parent), networkManager_(nm)
+SymptomFormPage::SymptomFormPage(CustomerService *service, QWidget *parent)
+    : QWidget(parent), service_(service)
 {
     auto *mainLayout = new QVBoxLayout(this);
     mainLayout->setContentsMargins(40, 40, 40, 40);
@@ -92,81 +89,73 @@ void SymptomFormPage::loadPage()
 
 void SymptomFormPage::loadVehicles()
 {
-    auto *reply = networkManager_->get(
-        QString("/users/%1/vehicles").arg(userId_));
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        reply->deleteLater();
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
-            return;
-        }
+    // One-shot connection for vehicles
+    auto conn = std::make_shared<QMetaObject::Connection>();
+    *conn = connect(service_, &CustomerService::vehiclesLoaded, this,
+        [this, conn](const QJsonArray &arr) {
+            QObject::disconnect(*conn);
 
-        auto doc = QJsonDocument::fromJson(reply->readAll());
-        auto arr = doc.array();
-        vehicles_.clear();
-        vehicleCombo_->clear();
-        for (const auto &v : arr) {
-            auto obj = v.toObject();
-            VehicleDTO dto;
-            dto.vehicleId = obj["vehicleId"].toVariant().toLongLong();
-            dto.make  = obj["make"].toString().toStdString();
-            dto.model = obj["model"].toString().toStdString();
-            dto.year  = obj["year"].toInt();
-            vehicles_.push_back(dto);
-            vehicleCombo_->addItem(
-                QString("%1 %2 (%3)")
-                    .arg(QString::fromStdString(dto.make))
-                    .arg(QString::fromStdString(dto.model))
-                    .arg(dto.year),
-                QVariant::fromValue(static_cast<qint64>(dto.vehicleId)));
-        }
-
-        if (vehicles_.empty()) {
-            QMessageBox msg(this);
-            msg.setWindowTitle(tr("No Vehicles"));
-            msg.setIcon(QMessageBox::Information);
-            msg.setText(tr("You don't have any vehicles saved! Add one to your profile to create a symptom form."));
-
-            auto *homeButton = msg.addButton(tr("Home"), QMessageBox::RejectRole);
-            auto *addVehicleButton = msg.addButton(tr("Add Vehicle"), QMessageBox::AcceptRole);
-            Q_UNUSED(homeButton);
-
-            msg.adjustSize();
-            QScreen *screen = QGuiApplication::screenAt(mapToGlobal(rect().center()));
-            if (!screen) {
-                screen = QGuiApplication::primaryScreen();
-            }
-            if (screen) {
-                const QRect available = screen->availableGeometry();
-                const QSize size = msg.sizeHint();
-                msg.move(available.center().x() - size.width() / 2,
-                         available.center().y() - size.height() / 2);
+            vehicles_.clear();
+            vehicleCombo_->clear();
+            for (const auto &v : arr) {
+                auto obj = v.toObject();
+                VehicleDTO dto;
+                dto.vehicleId = obj["vehicleId"].toVariant().toLongLong();
+                dto.make  = obj["make"].toString().toStdString();
+                dto.model = obj["model"].toString().toStdString();
+                dto.year  = obj["year"].toInt();
+                vehicles_.push_back(dto);
+                vehicleCombo_->addItem(
+                    QString("%1 %2 (%3)")
+                        .arg(QString::fromStdString(dto.make))
+                        .arg(QString::fromStdString(dto.model))
+                        .arg(dto.year),
+                    QVariant::fromValue(static_cast<qint64>(dto.vehicleId)));
             }
 
-            msg.exec();
+            if (vehicles_.empty()) {
+                QMessageBox msg(this);
+                msg.setWindowTitle(tr("No Vehicles"));
+                msg.setIcon(QMessageBox::Information);
+                msg.setText(tr("You don't have any vehicles saved! Add one to your profile to create a symptom form."));
 
-            if (msg.clickedButton() == addVehicleButton) {
-                emit addVehicleRequested();
-            } else {
-                emit backRequested();
+                auto *homeButton = msg.addButton(tr("Home"), QMessageBox::RejectRole);
+                auto *addVehicleButton = msg.addButton(tr("Add Vehicle"), QMessageBox::AcceptRole);
+                Q_UNUSED(homeButton);
+
+                msg.adjustSize();
+                QScreen *screen = QGuiApplication::screenAt(mapToGlobal(rect().center()));
+                if (!screen) {
+                    screen = QGuiApplication::primaryScreen();
+                }
+                if (screen) {
+                    const QRect available = screen->availableGeometry();
+                    const QSize size = msg.sizeHint();
+                    msg.move(available.center().x() - size.width() / 2,
+                             available.center().y() - size.height() / 2);
+                }
+
+                msg.exec();
+
+                if (msg.clickedButton() == addVehicleButton) {
+                    emit addVehicleRequested();
+                } else {
+                    emit backRequested();
+                }
+                return;
             }
-            return;
-        }
 
-        checkExistingForms();
-    });
+            checkExistingForms();
+        });
+
+    service_->loadVehicles(userId_);
 }
 
 void SymptomFormPage::checkExistingForms()
 {
-    auto *sympReply = networkManager_->get(
-        QString("/users/%1/symptoms").arg(userId_));
-    auto *apptReply = networkManager_->get(
-        QString("/users/%1/appointments").arg(userId_));
-
-    // Wait for both replies; use a shared counter
+    // We need both symptom forms and appointments to determine unlinked forms.
+    // Use a shared counter to wait for both.
     auto *remaining = new int(2);
-
     auto *symptomForms = new QJsonArray();
     auto *appointments = new QJsonArray();
 
@@ -220,29 +209,30 @@ void SymptomFormPage::checkExistingForms()
         } else {
             // Delete the old form
             auto formId = unlinked["formId"].toVariant().toLongLong();
-            auto *delReply = networkManager_->deleteResource(
-                QString("/symptoms/%1").arg(formId));
-            connect(delReply, &QNetworkReply::finished, delReply, &QNetworkReply::deleteLater);
+            service_->deleteSymptomForm(formId);
         }
     };
 
-    connect(sympReply, &QNetworkReply::finished, this,
-        [sympReply, symptomForms, remaining, tryProcess]() {
-            sympReply->deleteLater();
-            if (sympReply->error() == QNetworkReply::NoError)
-                *symptomForms = QJsonDocument::fromJson(sympReply->readAll()).array();
+    auto sympConn = std::make_shared<QMetaObject::Connection>();
+    *sympConn = connect(service_, &CustomerService::symptomFormsLoaded, this,
+        [symptomForms, remaining, tryProcess, sympConn](const QJsonArray &forms) {
+            QObject::disconnect(*sympConn);
+            *symptomForms = forms;
             --(*remaining);
             tryProcess();
         });
 
-    connect(apptReply, &QNetworkReply::finished, this,
-        [apptReply, appointments, remaining, tryProcess]() {
-            apptReply->deleteLater();
-            if (apptReply->error() == QNetworkReply::NoError)
-                *appointments = QJsonDocument::fromJson(apptReply->readAll()).array();
+    auto apptConn = std::make_shared<QMetaObject::Connection>();
+    *apptConn = connect(service_, &CustomerService::appointmentsLoaded, this,
+        [appointments, remaining, tryProcess, apptConn](const QJsonArray &appts) {
+            QObject::disconnect(*apptConn);
+            *appointments = appts;
             --(*remaining);
             tryProcess();
         });
+
+    service_->loadSymptomForms(userId_);
+    service_->loadAppointments(userId_);
 }
 
 void SymptomFormPage::onSubmit()
@@ -269,18 +259,23 @@ void SymptomFormPage::onSubmit()
         QJsonObject body;
         body["description"] = desc;
         body["severity"] = severity;
-        auto *reply = networkManager_->patch(
-            QString("/symptoms/%1").arg(existingFormId_),
-            QJsonDocument(body).toJson());
-        connect(reply, &QNetworkReply::finished, this, [this, reply, vehicleId]() {
-            reply->deleteLater();
-            if (reply->error() != QNetworkReply::NoError) {
-                errorLabel_->setText(tr("Failed to update symptom form."));
+
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = connect(service_, &CustomerService::symptomFormUpdated, this,
+            [this, vehicleId, conn]() {
+                QObject::disconnect(*conn);
+                emit formReady(existingFormId_, vehicleId);
+            });
+
+        auto errConn = std::make_shared<QMetaObject::Connection>();
+        *errConn = connect(service_, &CustomerService::errorOccurred, this,
+            [this, errConn](const QString &msg) {
+                QObject::disconnect(*errConn);
+                errorLabel_->setText(msg);
                 errorLabel_->show();
-                return;
-            }
-            emit formReady(existingFormId_, vehicleId);
-        });
+            });
+
+        service_->updateSymptomForm(existingFormId_, body);
     } else {
         // POST new form
         QJsonObject body;
@@ -288,19 +283,23 @@ void SymptomFormPage::onSubmit()
         body["vehicleId"] = vehicleId;
         body["description"] = desc;
         body["severity"] = severity;
-        auto *reply = networkManager_->post(
-            QString("/vehicles/%1/symptoms").arg(vehicleId),
-            QJsonDocument(body).toJson());
-        connect(reply, &QNetworkReply::finished, this, [this, reply, vehicleId]() {
-            reply->deleteLater();
-            if (reply->error() != QNetworkReply::NoError) {
-                errorLabel_->setText(tr("Failed to create symptom form."));
+
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = connect(service_, &CustomerService::symptomFormCreated, this,
+            [this, vehicleId, conn](const QJsonObject &result) {
+                QObject::disconnect(*conn);
+                qint64 formId = result["symptomFormId"].toVariant().toLongLong();
+                emit formReady(formId, vehicleId);
+            });
+
+        auto errConn = std::make_shared<QMetaObject::Connection>();
+        *errConn = connect(service_, &CustomerService::errorOccurred, this,
+            [this, errConn](const QString &msg) {
+                QObject::disconnect(*errConn);
+                errorLabel_->setText(msg);
                 errorLabel_->show();
-                return;
-            }
-            auto doc = QJsonDocument::fromJson(reply->readAll());
-            qint64 formId = doc.object()["symptomFormId"].toVariant().toLongLong();
-            emit formReady(formId, vehicleId);
-        });
+            });
+
+        service_->createSymptomForm(vehicleId, body);
     }
 }

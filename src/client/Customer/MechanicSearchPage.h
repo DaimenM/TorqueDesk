@@ -9,14 +9,14 @@ class QDoubleSpinBox;
 class QListWidget;
 class QPushButton;
 class QLabel;
-class TorqueNetworkManager;
+class CustomerService;
 
 class MechanicSearchPage : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit MechanicSearchPage(TorqueNetworkManager *nm, QWidget *parent = nullptr);
+    explicit MechanicSearchPage(CustomerService *service, QWidget *parent = nullptr);
     ~MechanicSearchPage() override;
 
     void setContext(UserId userId, SymptomFormId formId, VehicleId vehicleId);
@@ -31,7 +31,7 @@ private slots:
     void onMechanicClicked(int row);
 
 private:
-    TorqueNetworkManager *networkManager_;
+    CustomerService *service_;
     UserId userId_ = -1;
     SymptomFormId formId_ = -1;
     VehicleId vehicleId_ = -1;

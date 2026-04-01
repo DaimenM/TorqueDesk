@@ -13,13 +13,13 @@ class QListWidgetItem;
 class QLabel;
 class QPushButton;
 class QStackedWidget;
-class TorqueNetworkManager;
+class MechanicService;
 
 class MyAppointmentsPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit MyAppointmentsPage(TorqueNetworkManager *network, QWidget *parent = nullptr);
+    explicit MyAppointmentsPage(MechanicService *service, QWidget *parent = nullptr);
     ~MyAppointmentsPage() override;
 
     void setMechanicId(UserId mechanicId);
@@ -29,12 +29,10 @@ public:
         void backRequested();
 
 private slots:
-    void onAppointmentsReply();
+    void onAppointmentsLoaded(const QJsonArray &appts);
     void onAppointmentSelected(QListWidgetItem *item);
     void onAcceptClicked();
     void onDeclineClicked();
-    void onAcceptReply();
-    void onDeclineReply();
 
 private:
     void buildUI();
@@ -46,7 +44,7 @@ private:
                     const QString &scheduledAt,
                     const QString &status);
 
-    TorqueNetworkManager *m_network     = nullptr;
+    MechanicService      *m_service     = nullptr;
     UserId                m_mechanicId  = -1;
     QString               m_selectedAppointmentId;
 

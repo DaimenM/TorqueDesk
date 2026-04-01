@@ -19,6 +19,8 @@ class MyVehiclesPage;
 class TorqueNetworkManager;
 class AuthService;
 class ChatService;
+class CustomerService;
+class MechanicService;
 
 class MainWindow : public QMainWindow
 {
@@ -43,9 +45,11 @@ private:
     BookAppointmentPage   *bookAppointmentPage      = nullptr;
     MyVehiclesPage        *myVehiclesPage            = nullptr;
 
-    TorqueNetworkManager *networkManager  = nullptr;
-    AuthService          *authService     = nullptr;
-    ChatService          *chatService     = nullptr;
+    TorqueNetworkManager *networkManager    = nullptr;
+    AuthService          *authService       = nullptr;
+    ChatService          *chatService       = nullptr;
+    CustomerService      *customerService   = nullptr;
+    MechanicService      *mechanicService   = nullptr;
     UserId    currentUserId_   = -1;
     UserRole  currentUserRole_ = UserRole::CUSTOMER;
 

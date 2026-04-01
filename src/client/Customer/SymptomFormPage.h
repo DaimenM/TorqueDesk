@@ -9,14 +9,14 @@ class QTextEdit;
 class QSpinBox;
 class QPushButton;
 class QLabel;
-class TorqueNetworkManager;
+class CustomerService;
 
 class SymptomFormPage : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit SymptomFormPage(TorqueNetworkManager *nm, QWidget *parent = nullptr);
+    explicit SymptomFormPage(CustomerService *service, QWidget *parent = nullptr);
     ~SymptomFormPage() override;
 
     void setUserId(UserId userId);
@@ -34,7 +34,7 @@ private:
     void loadVehicles();
     void checkExistingForms();
 
-    TorqueNetworkManager *networkManager_;
+    CustomerService *service_;
     UserId userId_ = -1;
     SymptomFormId existingFormId_ = -1;
 

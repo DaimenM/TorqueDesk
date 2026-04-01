@@ -1,5 +1,5 @@
 #include "BookAppointmentPage.h"
-#include "../api/TorqueNetworkManager.h"
+#include "../services/CustomerService.h"
 
 #include <QVBoxLayout>
 #include <QDateTimeEdit>
@@ -7,13 +7,11 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QMessageBox>
-#include <QNetworkReply>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QDateTime>
 
-BookAppointmentPage::BookAppointmentPage(TorqueNetworkManager *nm, QWidget *parent)
-    : QWidget(parent), networkManager_(nm)
+BookAppointmentPage::BookAppointmentPage(CustomerService *service, QWidget *parent)
+    : QWidget(parent), service_(service)
 {
     auto *mainLayout = new QVBoxLayout(this);
     mainLayout->setContentsMargins(40, 40, 40, 40);
@@ -115,21 +113,22 @@ void BookAppointmentPage::onBook()
     body["scheduledAt"] = scheduledAt.toUTC().toString(Qt::ISODate);
     body["note"]        = noteEdit_->toPlainText().trimmed();
 
-    auto *reply = networkManager_->post(
-        "/appointments", QJsonDocument(body).toJson());
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError) {
-            auto respBody = reply->readAll();
-            auto doc = QJsonDocument::fromJson(respBody);
-            QString msg = doc.object()["error"].toString();
-            if (msg.isEmpty()) msg = tr("Failed to book appointment.");
+    auto conn = std::make_shared<QMetaObject::Connection>();
+    *conn = connect(service_, &CustomerService::appointmentBooked, this,
+        [this, conn](const QJsonObject &) {
+            QObject::disconnect(*conn);
+            QMessageBox::information(this, tr("Success"),
+                tr("Appointment requested! The mechanic will review your request."));
+            emit appointmentBooked();
+        });
+
+    auto errConn = std::make_shared<QMetaObject::Connection>();
+    *errConn = connect(service_, &CustomerService::errorOccurred, this,
+        [this, errConn](const QString &msg) {
+            QObject::disconnect(*errConn);
             errorLabel_->setText(msg);
             errorLabel_->show();
-            return;
-        }
-        QMessageBox::information(this, tr("Success"),
-            tr("Appointment requested! The mechanic will review your request."));
-        emit appointmentBooked();
-    });
+        });
+
+    service_->bookAppointment(body);
 }

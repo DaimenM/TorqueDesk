@@ -1,5 +1,5 @@
 #include "MechanicSearchPage.h"
-#include "../api/TorqueNetworkManager.h"
+#include "../services/CustomerService.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -8,13 +8,11 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QLabel>
-#include <QNetworkReply>
-#include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
 
-MechanicSearchPage::MechanicSearchPage(TorqueNetworkManager *nm, QWidget *parent)
-    : QWidget(parent), networkManager_(nm)
+MechanicSearchPage::MechanicSearchPage(CustomerService *service, QWidget *parent)
+    : QWidget(parent), service_(service)
 {
     auto *mainLayout = new QVBoxLayout(this);
     mainLayout->setContentsMargins(40, 40, 40, 40);
@@ -109,76 +107,76 @@ void MechanicSearchPage::onSearch()
     mechanicList_->clear();
     results_.clear();
 
-    QString url = "/mechanics";
     QString specialty = specialtyEdit_->text().trimmed();
-    if (!specialty.isEmpty())
-        url += "?specialty=" + specialty;
 
-    auto *reply = networkManager_->get(url);
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError) {
-            errorLabel_->setText(tr("Failed to search mechanics."));
-            errorLabel_->show();
-            return;
-        }
+    auto conn = std::make_shared<QMetaObject::Connection>();
+    *conn = connect(service_, &CustomerService::mechanicsLoaded, this,
+        [this, conn](const QJsonArray &arr) {
+            QObject::disconnect(*conn);
 
-        auto doc = QJsonDocument::fromJson(reply->readAll());
-        auto arr = doc.array();
+            double maxRate  = maxRateSpin_->value();
+            double minRating = minRatingSpin_->value();
 
-        double maxRate  = maxRateSpin_->value();
-        double minRating = minRatingSpin_->value();
+            for (const auto &item : arr) {
+                auto obj = item.toObject();
+                MechanicDTO dto;
+                dto.mechanicId    = obj["mechanicId"].toVariant().toLongLong();
+                dto.userId        = obj["userId"].toVariant().toLongLong();
+                dto.displayName   = obj["displayName"].toString().toStdString();
+                dto.shopName      = obj["shopName"].toString().toStdString();
+                dto.hourlyRate    = obj["hourlyRate"].toDouble();
+                dto.averageRating = obj["averageRating"].toDouble();
+                dto.reviewCount   = obj["reviewCount"].toInt();
 
-        for (const auto &item : arr) {
-            auto obj = item.toObject();
-            MechanicDTO dto;
-            dto.mechanicId    = obj["mechanicId"].toVariant().toLongLong();
-            dto.userId        = obj["userId"].toVariant().toLongLong();
-            dto.displayName   = obj["displayName"].toString().toStdString();
-            dto.shopName      = obj["shopName"].toString().toStdString();
-            dto.hourlyRate    = obj["hourlyRate"].toDouble();
-            dto.averageRating = obj["averageRating"].toDouble();
-            dto.reviewCount   = obj["reviewCount"].toInt();
+                // Parse specialties (could be array or comma-separated string)
+                if (obj["specialties"].isArray()) {
+                    for (const auto &s : obj["specialties"].toArray())
+                        dto.specialties.push_back(s.toString().toStdString());
+                } else if (obj["specialties"].isString()) {
+                    auto parts = obj["specialties"].toString().split(",");
+                    for (const auto &p : parts)
+                        dto.specialties.push_back(p.trimmed().toStdString());
+                }
 
-            // Parse specialties (could be array or comma-separated string)
-            if (obj["specialties"].isArray()) {
-                for (const auto &s : obj["specialties"].toArray())
-                    dto.specialties.push_back(s.toString().toStdString());
-            } else if (obj["specialties"].isString()) {
-                auto parts = obj["specialties"].toString().split(",");
-                for (const auto &p : parts)
-                    dto.specialties.push_back(p.trimmed().toStdString());
+                // Client-side filters
+                if (maxRate > 0 && dto.hourlyRate > maxRate) continue;
+                if (minRating > 0 && dto.averageRating < minRating) continue;
+
+                results_.push_back(dto);
+
+                // Build display string
+                QString specialtiesStr;
+                for (size_t i = 0; i < dto.specialties.size(); ++i) {
+                    if (i > 0) specialtiesStr += ", ";
+                    specialtiesStr += QString::fromStdString(dto.specialties[i]);
+                }
+
+                QString display = QString("%1 — %2\n$%3/hr | Rating: %4 | %5")
+                    .arg(QString::fromStdString(dto.displayName))
+                    .arg(QString::fromStdString(dto.shopName))
+                    .arg(dto.hourlyRate, 0, 'f', 2)
+                    .arg(dto.averageRating, 0, 'f', 1)
+                    .arg(specialtiesStr);
+
+                auto *listItem = new QListWidgetItem(display, mechanicList_);
+                listItem->setSizeHint(QSize(0, 50));
             }
 
-            // Client-side filters
-            if (maxRate > 0 && dto.hourlyRate > maxRate) continue;
-            if (minRating > 0 && dto.averageRating < minRating) continue;
-
-            results_.push_back(dto);
-
-            // Build display string
-            QString specialtiesStr;
-            for (size_t i = 0; i < dto.specialties.size(); ++i) {
-                if (i > 0) specialtiesStr += ", ";
-                specialtiesStr += QString::fromStdString(dto.specialties[i]);
+            if (results_.empty()) {
+                errorLabel_->setText(tr("No mechanics found matching your criteria."));
+                errorLabel_->show();
             }
+        });
 
-            QString display = QString("%1 — %2\n$%3/hr | Rating: %4 | %5")
-                .arg(QString::fromStdString(dto.displayName))
-                .arg(QString::fromStdString(dto.shopName))
-                .arg(dto.hourlyRate, 0, 'f', 2)
-                .arg(dto.averageRating, 0, 'f', 1)
-                .arg(specialtiesStr);
-
-            auto *listItem = new QListWidgetItem(display, mechanicList_);
-            listItem->setSizeHint(QSize(0, 50));
-        }
-
-        if (results_.empty()) {
-            errorLabel_->setText(tr("No mechanics found matching your criteria."));
+    auto errConn = std::make_shared<QMetaObject::Connection>();
+    *errConn = connect(service_, &CustomerService::errorOccurred, this,
+        [this, errConn](const QString &msg) {
+            QObject::disconnect(*errConn);
+            errorLabel_->setText(msg);
             errorLabel_->show();
-        }
-    });
+        });
+
+    service_->searchMechanics(specialty);
 }
 
 void MechanicSearchPage::onMechanicClicked(int row)

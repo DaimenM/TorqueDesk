@@ -6,7 +6,7 @@
 #include "MyAppointmentsPage.h"
 #include "MyJobsPage.h"
 #include "JobDetailPage.h"
-#include "../api/TorqueNetworkManager.h"
+#include "../services/MechanicService.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -16,8 +16,8 @@
 #include <QFrame>
 #include <QFont>
 
-MechanicDashboardPage::MechanicDashboardPage(TorqueNetworkManager *network, QWidget *parent)
-    : QWidget(parent), m_network(network)
+MechanicDashboardPage::MechanicDashboardPage(MechanicService *service, QWidget *parent)
+    : QWidget(parent), m_service(service)
 {
     buildUI();
 }
@@ -88,9 +88,9 @@ void MechanicDashboardPage::buildUI()
     hubLayout->addWidget(m_backButton, 0, Qt::AlignLeft);
 
     // ── Sub-pages ─────────────────────────────────────────────────────────
-    m_appointmentsPage = new MyAppointmentsPage(m_network, m_stack);
-    m_jobsPage         = new MyJobsPage(m_network, m_stack);
-    m_jobDetailPage    = new JobDetailPage(m_network, m_stack);
+    m_appointmentsPage = new MyAppointmentsPage(m_service, m_stack);
+    m_jobsPage         = new MyJobsPage(m_service, m_stack);
+    m_jobDetailPage    = new JobDetailPage(m_service, m_stack);
 
     m_stack->addWidget(m_hubPage);           // HubIndex = 0
     m_stack->addWidget(m_appointmentsPage);  // AppointmentsIndex = 1
