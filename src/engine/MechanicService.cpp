@@ -11,24 +11,28 @@
 
 using json = nlohmann::json;
 
-MechanicService::MechanicService(DatabaseManager& db) : db(db){}
+MechanicService::MechanicService(DatabaseManager &db) : db(db) {}
 
 MechanicService::~MechanicService() = default;
 
-MechanicId MechanicService::createMechanicProfile(UserId userId, const MechanicCreate& profile){
+MechanicId MechanicService::createMechanicProfile(UserId userId, const MechanicCreate &profile)
+{
     std::cout << "Creating mechanic profile for userId: " << userId << std::endl;
     auto user = db.getUserRecordById(userId);
-    if (!user.has_value()){
+    if (!user.has_value())
+    {
         throw std::runtime_error("user not found");
     }
 
-    if (user -> role != UserRole::MECHANIC){
+    if (user->role != UserRole::MECHANIC)
+    {
         throw std::runtime_error("User is not a mechanic");
     }
 
     // check existing profile to avoid duplicates
     auto existing = db.getMechanicByUserId(userId);
-    if (existing.has_value()){
+    if (existing.has_value())
+    {
         throw std::runtime_error("Mechanic profile has already been created");
     }
 
@@ -38,22 +42,26 @@ MechanicId MechanicService::createMechanicProfile(UserId userId, const MechanicC
     update.shopName = profile.shopName;
     update.hourlyRate = profile.hourlyRate;
 
-    if (!db.updateMechanicProfile(userId, update)){
+    if (!db.updateMechanicProfile(userId, update))
+    {
         throw std::runtime_error("Failed to create a mechanic profile");
     }
 
     auto mechanic = db.getMechanicByUserId(userId);
-    if (!mechanic.has_value()){
+    if (!mechanic.has_value())
+    {
         throw std::runtime_error("Failed to retreat mechanic's profile");
     }
 
-    return mechanic -> userId;
+    return mechanic->userId;
 }
 
-MechanicDTO MechanicService::getMechanicProfile(MechanicId mechanicId){
+MechanicDTO MechanicService::getMechanicProfile(MechanicId mechanicId)
+{
     auto mechanic = db.getMechanicByUserId(mechanicId);
 
-    if (!mechanic.has_value()){
+    if (!mechanic.has_value())
+    {
         throw std::runtime_error("Failed to retrieve the mechanic");
     }
 
@@ -61,30 +69,33 @@ MechanicDTO MechanicService::getMechanicProfile(MechanicId mechanicId){
 
     // compute average rating from all reviews
     double avgRating = 0.0;
-    if (!reviews.empty()){
+    if (!reviews.empty())
+    {
         int totalRating = 0;
-        for (const auto& review : reviews){
-            totalRating +=review.rating;
+        for (const auto &review : reviews)
+        {
+            totalRating += review.rating;
         }
-        avgRating= static_cast<double>(totalRating) / reviews.size();
+        avgRating = static_cast<double>(totalRating) / reviews.size();
     }
 
     MechanicDTO profile;
-    profile.mechanicId = mechanic ->userId;
-    profile.displayName = mechanic -> displayName;
-    profile.userId = mechanic -> userId;
-    profile.specialties = mechanic -> specialties;
-    profile.hourlyRate= mechanic->hourlyRate;
+    profile.mechanicId = mechanic->userId;
+    profile.displayName = mechanic->displayName;
+    profile.userId = mechanic->userId;
+    profile.specialties = mechanic->specialties;
+    profile.hourlyRate = mechanic->hourlyRate;
     profile.averageRating = avgRating;
     profile.reviewCount = static_cast<int>(reviews.size());
-
 
     return profile;
 }
 
-bool MechanicService::updateMechanicProfile(MechanicId mechanicId, MechanicUpdateDTO updates){
+bool MechanicService::updateMechanicProfile(MechanicId mechanicId, MechanicUpdateDTO updates)
+{
     auto mechanic = db.getMechanicByUserId(mechanicId);
-    if (!mechanic.has_value()){
+    if (!mechanic.has_value())
+    {
         throw std::runtime_error("Mechanic profile was not found");
     }
 
@@ -94,19 +105,20 @@ bool MechanicService::updateMechanicProfile(MechanicId mechanicId, MechanicUpdat
     update.shopName = updates.shopName;
     update.hourlyRate = updates.hourlyRate;
 
-
     return db.updateMechanicProfile(mechanicId, update);
 }
 
 std::vector<MechanicDTO> MechanicService::searchMechanics(const MechanicSearchFilter &filters)
 {
     // Implementation for searching mechanics based on filters
-    try {
+    try
+    {
         auto records = db.searchMechanics(filters);
         std::vector<MechanicDTO> results;
         results.reserve(records.size());
 
-        for (const auto& rec : records) {
+        for (const auto &rec : records)
+        {
             MechanicDTO dto;
             dto.mechanicId = rec.userId;
             dto.userId = rec.userId;
@@ -120,7 +132,8 @@ std::vector<MechanicDTO> MechanicService::searchMechanics(const MechanicSearchFi
 
         return results;
     }
-    catch (const SQLite::Exception& e) {
+    catch (const SQLite::Exception &e)
+    {
         throw std::runtime_error(std::string("searchMechanics failed: ") + e.what());
     }
 }
@@ -132,39 +145,50 @@ std::vector<AppointmentDTO> MechanicService::listIncomingRequests(MechanicId mec
 
     // only include appointments still in REQUESTED state
     std::vector<AppointmentDTO> requests;
-    for (const auto& appt : appointments) {
-        if (appt.status == AppointmentStatus::REQUESTED) {
+    for (const auto &appt : appointments)
+    {
+        if (appt.status == AppointmentStatus::REQUESTED)
+        {
             AppointmentDTO view;
             view.appointmentId = appt.appointmentId;
             view.customerId = appt.customerId;
             view.mechanicId = appt.mechanicId;
             view.status = appt.status;
             view.createdAt = appt.createdAt;
+            view.scheduledAt = appt.scheduledAt;
             view.note = appt.note;
 
             // Get customer details
             auto customer = db.getUserRecordById(appt.customerId);
-            if (customer.has_value()) {
+            if (customer.has_value())
+            {
                 view.customerName = customer->name;
                 view.customerEmail = customer->email;
             }
 
             // Get vehicle details
             auto vehicle = db.getVehicleById(appt.vehicleId);
-            if (vehicle.has_value()) {
+            if (vehicle.has_value())
+            {
                 view.vehicleId = vehicle->id;
                 view.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
             }
 
             // Get symptom form
-            if (appt.symptomFormId > 0) {
-                try {
+            if (appt.symptomFormId > 0)
+            {
+                try
+                {
                     auto form = db.getSymptomFormById(appt.symptomFormId);
-                    if (form.has_value()) {
+                    if (form.has_value())
+                    {
                         view.symptoms = form->description;
                         view.severity = form->severity;
                     }
-                } catch (...) {}
+                }
+                catch (...)
+                {
+                }
             }
 
             requests.push_back(view);
@@ -174,23 +198,27 @@ std::vector<AppointmentDTO> MechanicService::listIncomingRequests(MechanicId mec
     return requests;
 }
 
-
-bool MechanicService::AcceptAppointment(AppointmentId appointmentId){
+bool MechanicService::AcceptAppointment(AppointmentId appointmentId)
+{
 
     auto appt = db.getAppointmentById(appointmentId);
 
-    if (!appt.has_value()){
+    if (!appt.has_value())
+    {
         throw std::runtime_error("Appointment not found");
     }
 
-    if (appt->status != AppointmentStatus::REQUESTED){
+    if (appt->status != AppointmentStatus::REQUESTED)
+    {
         throw std::runtime_error("Appointment was not requested");
     }
 
     db.beginTransaction();
-    try {
+    try
+    {
         bool success = db.updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
-        if (!success){
+        if (!success)
+        {
             db.rollback();
             return false;
         }
@@ -198,35 +226,42 @@ bool MechanicService::AcceptAppointment(AppointmentId appointmentId){
         // needs to be filled more
 
         db.commit();
-    } catch (...) {
+    }
+    catch (...)
+    {
         db.rollback();
         throw;
     }
     return true;
 }
 
-
-bool MechanicService::declineAppointment(AppointmentId appointmentId, std::string reason){
+bool MechanicService::declineAppointment(AppointmentId appointmentId, std::string reason)
+{
     auto appt = db.getAppointmentById(appointmentId);
 
-    if (!appt.has_value()){
+    if (!appt.has_value())
+    {
         throw std::runtime_error("Appointment was not found");
     }
 
-    if (appt -> status != AppointmentStatus::REQUESTED){
+    if (appt->status != AppointmentStatus::REQUESTED)
+    {
         throw std::runtime_error("Appointment was not requested");
     }
 
     return db.cancelAppointment(appointmentId, reason);
 }
 
-bool MechanicService::RescheduleAppointment(AppointmentId appointmentId, TimeSlot proposedSlot, std::string note){
+bool MechanicService::RescheduleAppointment(AppointmentId appointmentId, TimeSlot proposedSlot, std::string note)
+{
     auto appt = db.getAppointmentById(appointmentId);
-    if (!appt.has_value()){
+    if (!appt.has_value())
+    {
         throw std::runtime_error("Appointment was not found");
     }
 
-    if (appt->status != AppointmentStatus::REQUESTED && appt->status != AppointmentStatus::SCHEDULED){
+    if (appt->status != AppointmentStatus::REQUESTED && appt->status != AppointmentStatus::SCHEDULED)
+    {
         throw std::runtime_error("Appointment cannot be rescheduled in its current state");
     }
 
@@ -235,14 +270,14 @@ bool MechanicService::RescheduleAppointment(AppointmentId appointmentId, TimeSlo
     return true;
 }
 
-
-std::vector<AppointmentDTO> MechanicService::listAppointments(MechanicId mechanicId, DateRange dateRange){
+std::vector<AppointmentDTO> MechanicService::listAppointments(MechanicId mechanicId, DateRange dateRange)
+{
 
     auto appts = db.listAppointmentsForMechanic(mechanicId);
 
-
     std::vector<AppointmentDTO> sums;
-    for (const auto& appt : appts){
+    for (const auto &appt : appts)
+    {
         // Filter by date range if scheduledTime falls within range
         // TODO: Implement date filtering based on appt.scheduledTime
 
@@ -253,12 +288,14 @@ std::vector<AppointmentDTO> MechanicService::listAppointments(MechanicId mechani
         summary.scheduledAt = appt.scheduledAt;
 
         auto customer = db.getUserRecordById(appt.customerId);
-        if (customer.has_value()){
+        if (customer.has_value())
+        {
             summary.customerName = customer->name;
         }
 
         auto vehicle = db.getVehicleById(appt.vehicleId);
-        if (vehicle.has_value()){
+        if (vehicle.has_value())
+        {
             summary.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
         }
 
@@ -267,9 +304,11 @@ std::vector<AppointmentDTO> MechanicService::listAppointments(MechanicId mechani
     return sums;
 }
 
-AppointmentDTO MechanicService::getAppointmentDetails(AppointmentId appointmentId){
-    auto appt= db.getAppointmentById(appointmentId);
-    if (!appt.has_value()){
+AppointmentDTO MechanicService::getAppointmentDetails(AppointmentId appointmentId)
+{
+    auto appt = db.getAppointmentById(appointmentId);
+    if (!appt.has_value())
+    {
         throw std::runtime_error("Appointment was not found");
     }
 
@@ -281,9 +320,9 @@ AppointmentDTO MechanicService::getAppointmentDetails(AppointmentId appointmentI
     details.note = appt->note;
     details.createdAt = appt->createdAt;
 
-
     auto customer = db.getUserRecordById(appt->customerId);
-    if (customer.has_value()){
+    if (customer.has_value())
+    {
         details.customerName = customer->name;
         details.customerId = customer->id;
         details.customerPhone = customer->phone;
@@ -291,55 +330,69 @@ AppointmentDTO MechanicService::getAppointmentDetails(AppointmentId appointmentI
     }
 
     auto vehicle = db.getVehicleById(appt->vehicleId);
-    if (vehicle.has_value()){
+    if (vehicle.has_value())
+    {
         details.vehicleId = vehicle->id;
         details.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
     }
 
-    if (appt->symptomFormId > 0){
-        try {
+    if (appt->symptomFormId > 0)
+    {
+        try
+        {
             auto form = db.getSymptomFormById(appt->symptomFormId);
-            if (form.has_value()) {
+            if (form.has_value())
+            {
                 details.symptoms = form->description;
                 details.severity = form->severity;
             }
-        } catch (...) {}
+        }
+        catch (...)
+        {
+        }
     }
 
     return details;
 }
 
-JobId MechanicService::startJobFromAppointment(MechanicId mechanicId, AppointmentId appointmentId){
+JobId MechanicService::startJobFromAppointment(MechanicId mechanicId, AppointmentId appointmentId)
+{
     validateMechanicOwnAppointment(mechanicId, appointmentId);
 
     auto appt = db.getAppointmentById(appointmentId);
-    if (!appt.has_value()){
+    if (!appt.has_value())
+    {
         throw std::runtime_error("Appointment not found");
     }
 
-    if (appt->status != AppointmentStatus::CONFIRMED) {
+    if (appt->status != AppointmentStatus::CONFIRMED)
+    {
         throw std::runtime_error("Can only start job from confirmed appointment");
     }
 
     db.beginTransaction();
 
-    try{
+    try
+    {
         // create job row from appointment data
-        JobId jobid= db.createJobFromAppointment(appointmentId);
+        JobId jobid = db.createJobFromAppointment(appointmentId);
 
         // transition appointment to SCHEDULED
         db.updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
 
-        auto stages = buildDefaultStages();;
-        if (!stages.empty()){
+        auto stages = buildDefaultStages();
+        ;
+        if (!stages.empty())
+        {
             db.updateJobStage(jobid, stages[0], 0);
             db.addJobNote(jobid, "update", "Job started");
         }
 
         db.commit();
         return jobid;
-
-    }catch (...){
+    }
+    catch (...)
+    {
         db.rollback();
         throw;
     }
@@ -350,7 +403,8 @@ std::vector<JobDTO> MechanicService::listOpenJobs(MechanicId mechanicId)
     auto jobs = db.listOpenJobsForMechanic(mechanicId);
 
     std::vector<JobDTO> cards;
-    for (const auto& job : jobs) {
+    for (const auto &job : jobs)
+    {
         JobDTO card;
         card.jobId = job.id;
         card.customerId = job.customerId;
@@ -359,13 +413,15 @@ std::vector<JobDTO> MechanicService::listOpenJobs(MechanicId mechanicId)
 
         // Get customer info
         auto customer = db.getUserRecordById(job.customerId);
-        if (customer.has_value()) {
+        if (customer.has_value())
+        {
             card.customerName = customer->name;
         }
 
         // Get vehicle info
         auto vehicle = db.getVehicleById(job.vehicleId);
-        if (vehicle.has_value()) {
+        if (vehicle.has_value())
+        {
             card.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
         }
 
@@ -383,7 +439,8 @@ std::vector<JobDTO> MechanicService::listOpenJobs(MechanicId mechanicId)
 JobDTO MechanicService::getJob(JobId jobId)
 {
     auto job = db.getJobById(jobId);
-    if (!job.has_value()) {
+    if (!job.has_value())
+    {
         throw std::runtime_error("Job not found");
     }
 
@@ -399,7 +456,8 @@ JobDTO MechanicService::getJob(JobId jobId)
 
     // Load the notes log
     auto noteRecords = db.listJobNotes(job->id);
-    for (const auto& nr : noteRecords) {
+    for (const auto &nr : noteRecords)
+    {
         JobNoteDTO noteDto;
         noteDto.noteId = nr.id;
         noteDto.type = nr.type;
@@ -410,26 +468,31 @@ JobDTO MechanicService::getJob(JobId jobId)
 
     // Get customer details
     auto customer = db.getUserRecordById(job->customerId);
-    if (customer.has_value()) {
+    if (customer.has_value())
+    {
         details.customerName = customer->name;
         details.customerEmail = customer->email;
     }
 
     // Get vehicle details
     auto vehicle = db.getVehicleById(job->vehicleId);
-    if (vehicle.has_value()) {
+    if (vehicle.has_value())
+    {
         details.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
     }
 
     return details;
 }
 
-bool MechanicService::updateJobStage(MechanicId mechanicId, JobId jobId, JobStage stage, int percentCompleted, std::string note){
+bool MechanicService::updateJobStage(MechanicId mechanicId, JobId jobId, JobStage stage, int percentCompleted, std::string note)
+{
     validateMechanicOwnsJob(mechanicId, jobId);
 
     bool success = db.updateJobStage(jobId, stage, percentCompleted);
-    if (success) {
-        if (!note.empty()) {
+    if (success)
+    {
+        if (!note.empty())
+        {
             db.addJobNote(jobId, "update", note);
         }
         publishJobUpdate(jobId);
@@ -438,29 +501,32 @@ bool MechanicService::updateJobStage(MechanicId mechanicId, JobId jobId, JobStag
     return success;
 }
 
-bool MechanicService::markJobBlocked(MechanicId mechanicId, JobId jobId, const std::string& reason)
+bool MechanicService::markJobBlocked(MechanicId mechanicId, JobId jobId, const std::string &reason)
 {
     validateMechanicOwnsJob(mechanicId, jobId);
 
     // Mark the job as blocked by setting percentComplete to -1
     bool success = db.updateJobStage(jobId, JobStage::REPAIR, -1);
-    if (success) {
+    if (success)
+    {
         db.addJobNote(jobId, "blocked", reason);
     }
     return success;
 }
 
-bool MechanicService::markJobComplete(MechanicId mechanicId, JobId jobId, const std::string& completionSummary)
+bool MechanicService::markJobComplete(MechanicId mechanicId, JobId jobId, const std::string &completionSummary)
 {
     validateMechanicOwnsJob(mechanicId, jobId);
 
     bool success = db.markJobComplete(jobId);
-    if (success) {
+    if (success)
+    {
         db.addJobNote(jobId, "completion", completionSummary);
 
         // Update associated appointment to completed
         auto job = db.getJobById(jobId);
-        if (job.has_value()) {
+        if (job.has_value())
+        {
             db.updateAppointmentStatus(job->appointmentId, AppointmentStatus::COMPLETED);
         }
 
@@ -470,7 +536,7 @@ bool MechanicService::markJobComplete(MechanicId mechanicId, JobId jobId, const 
     return success;
 }
 
-JobNoteId MechanicService::addJobNote(MechanicId mechanicId, JobId jobId, const std::string& text)
+JobNoteId MechanicService::addJobNote(MechanicId mechanicId, JobId jobId, const std::string &text)
 {
     validateMechanicOwnsJob(mechanicId, jobId);
     return db.addJobNote(jobId, "update", text);
@@ -480,7 +546,8 @@ std::vector<JobNoteDTO> MechanicService::listJobNotes(JobId jobId)
 {
     auto noteRecords = db.listJobNotes(jobId);
     std::vector<JobNoteDTO> notes;
-    for (const auto& nr : noteRecords) {
+    for (const auto &nr : noteRecords)
+    {
         JobNoteDTO noteDto;
         noteDto.noteId = nr.id;
         noteDto.type = nr.type;
@@ -498,7 +565,8 @@ std::vector<ReviewDTO> MechanicService::listMyReviews(MechanicId mechanicId)
     auto reviews = db.listReviewsForMechanic(mechanicId);
 
     std::vector<ReviewDTO> summaries;
-    for (const auto& review : reviews) {
+    for (const auto &review : reviews)
+    {
         ReviewDTO summary;
         summary.reviewId = review.id;
         summary.mechanicId = review.mechanicId;
@@ -509,7 +577,8 @@ std::vector<ReviewDTO> MechanicService::listMyReviews(MechanicId mechanicId)
 
         // Get customer name
         auto customer = db.getUserRecordById(review.customerId);
-        if (customer.has_value()) {
+        if (customer.has_value())
+        {
             summary.customerName = customer->name;
         }
 
@@ -524,11 +593,13 @@ std::vector<ReviewDTO> MechanicService::listMyReviews(MechanicId mechanicId)
 void MechanicService::validateMechanicOwnAppointment(MechanicId mechanicId, AppointmentId appointmentId)
 {
     auto appt = db.getAppointmentById(appointmentId);
-    if (!appt.has_value()) {
+    if (!appt.has_value())
+    {
         throw std::runtime_error("Appointment not found");
     }
 
-    if (appt->mechanicId != mechanicId) {
+    if (appt->mechanicId != mechanicId)
+    {
         throw std::runtime_error("Mechanic does not own this appointment");
     }
 }
@@ -536,11 +607,13 @@ void MechanicService::validateMechanicOwnAppointment(MechanicId mechanicId, Appo
 void MechanicService::validateMechanicOwnsJob(MechanicId mechanicId, JobId jobId)
 {
     auto job = db.getJobById(jobId);
-    if (!job.has_value()) {
+    if (!job.has_value())
+    {
         throw std::runtime_error("Job not found");
     }
 
-    if (job->mechanicId != mechanicId) {
+    if (job->mechanicId != mechanicId)
+    {
         throw std::runtime_error("Mechanic does not own this job");
     }
 }
@@ -560,10 +633,5 @@ std::vector<JobStage> MechanicService::buildDefaultStages()
         JobStage::PARTS,
         JobStage::REPAIR,
         JobStage::QA,
-        JobStage::DONE
-    };
+        JobStage::DONE};
 }
-
-
-
-

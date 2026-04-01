@@ -164,6 +164,7 @@ TEST_F(DatabaseTests, CustomerServiceUpdateVehicle) {
     EXPECT_GT(vehicleId, 0);
 
     VehicleUpdate updates;
+    updates.customerId = customerId;
     updates.make = std::string("Ford");
     updates.model = std::string("Fiesta");
     updates.year = 2015;
@@ -267,12 +268,28 @@ TEST_F(DatabaseTests, CustomerServiceFindMatchingMechanics) {
     update.specialties = std::vector<std::string>{"OIL"};
     EXPECT_TRUE(db.updateMechanicProfile(mechanicUserId, update));
 
+    VehicleCreate vc;
+    vc.vin = "VIN_MATCH";
+    vc.make = "Toyota";
+    vc.model = "Camry";
+    vc.year = 2020;
+    vc.mileage = 30000;
+
     RatingEngine rating(db, 30);
     ProfitabilityEngine profitability(db, 100, 0.13);
     TestCustomerValidator validator;
     CustomerService service(&db, rating, profitability, validator);
 
-    auto matches = service.findMatchingMechanics(customerId, 1);
+    auto vehicleId = service.addVehicle(customerId, vc);
+
+    SymptomFormCreate formCreate;
+    formCreate.customerId = customerId;
+    formCreate.vehicleId = vehicleId;
+    formCreate.description = "Oil change needed";
+    formCreate.severity = 3;
+    auto formId = service.createSymptomForm(formCreate);
+
+    auto matches = service.findMatchingMechanics(customerId, formId);
     ASSERT_FALSE(matches.empty());
     EXPECT_EQ(matches[0].mechanicId, mechanicUserId);
 }

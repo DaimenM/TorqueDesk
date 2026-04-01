@@ -1,5 +1,807 @@
-//
-// Created by Sviatoslav Kolodii on 2026-03-18.
-//
-
 #include "JobTrackingPage.h"
+
+#include "../api/TorqueNetworkManager.h"
+
+#include <QByteArray>
+#include <QColor>
+#include <QFont>
+#include <QFormLayout>
+#include <QFrame>
+#include <QHash>
+#include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QLabel>
+#include <QListWidget>
+#include <QListWidgetItem>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QPushButton>
+#include <QSize>
+#include <QStackedWidget>
+#include <QTabWidget>
+#include <QVBoxLayout>
+
+namespace
+{
+constexpr int kJobIdRole = Qt::UserRole + 1;
+constexpr int kAppointmentIdRole = Qt::UserRole + 2;
+}
+
+JobTrackingPage::JobTrackingPage(TorqueNetworkManager *networkManager, QWidget *parent)
+	: QWidget(parent), networkManager_(networkManager)
+{
+	buildUi();
+}
+
+JobTrackingPage::~JobTrackingPage() = default;
+
+void JobTrackingPage::setUserId(UserId userId)
+{
+	userId_ = userId;
+}
+
+void JobTrackingPage::loadPage()
+{
+	errorLabel_->clear();
+	errorLabel_->setVisible(false);
+	stack_->setCurrentIndex(0);
+
+	loadJobs();
+	loadSymptomForms();
+}
+
+void JobTrackingPage::buildUi()
+{
+	auto *root = new QVBoxLayout(this);
+	root->setContentsMargins(0, 0, 0, 0);
+	root->setSpacing(0);
+
+	stack_ = new QStackedWidget(this);
+	stack_->addWidget(buildTabsView());
+	stack_->addWidget(buildDetailView());
+	root->addWidget(stack_);
+}
+
+QWidget *JobTrackingPage::buildTabsView()
+{
+	auto *page = new QWidget(this);
+	auto *layout = new QVBoxLayout(page);
+	layout->setContentsMargins(40, 24, 40, 24);
+	layout->setSpacing(12);
+
+	auto *titleRow = new QHBoxLayout();
+	auto *backButton = new QPushButton(tr("Back"), page);
+	auto *title = new QLabel(tr("View Jobs"), page);
+	QFont titleFont = title->font();
+	titleFont.setPointSize(titleFont.pointSize() + 6);
+	titleFont.setBold(true);
+	title->setFont(titleFont);
+
+	titleRow->addWidget(backButton);
+	titleRow->addStretch();
+	titleRow->addWidget(title);
+	titleRow->addStretch();
+	layout->addLayout(titleRow);
+
+	errorLabel_ = new QLabel(page);
+	errorLabel_->setStyleSheet("color: red;");
+	errorLabel_->setVisible(false);
+	layout->addWidget(errorLabel_);
+
+	auto *tabs = new QTabWidget(page);
+
+	auto *jobsTab = new QWidget(tabs);
+	auto *jobsLayout = new QVBoxLayout(jobsTab);
+	jobsLayout->setContentsMargins(8, 8, 8, 8);
+	jobsLayout->setSpacing(10);
+
+	jobsEmptyLabel_ = new QLabel(tr("No active jobs."), jobsTab);
+	jobsEmptyLabel_->setAlignment(Qt::AlignCenter);
+	jobsEmptyLabel_->setStyleSheet("color: grey;");
+	jobsEmptyLabel_->setVisible(false);
+	jobsLayout->addWidget(jobsEmptyLabel_);
+
+	jobsList_ = new QListWidget(jobsTab);
+	jobsList_->setAlternatingRowColors(true);
+	jobsLayout->addWidget(jobsList_, 1);
+
+	auto *formsTab = new QWidget(tabs);
+	auto *formsLayout = new QVBoxLayout(formsTab);
+	formsLayout->setContentsMargins(8, 8, 8, 8);
+	formsLayout->setSpacing(10);
+
+	formsEmptyLabel_ = new QLabel(tr("No symptom forms."), formsTab);
+	formsEmptyLabel_->setAlignment(Qt::AlignCenter);
+	formsEmptyLabel_->setStyleSheet("color: grey;");
+	formsEmptyLabel_->setVisible(false);
+	formsLayout->addWidget(formsEmptyLabel_);
+
+	formsList_ = new QListWidget(formsTab);
+	formsList_->setAlternatingRowColors(true);
+	formsLayout->addWidget(formsList_, 1);
+
+	tabs->addTab(jobsTab, tr("Active Jobs"));
+	tabs->addTab(formsTab, tr("Symptom Forms"));
+	layout->addWidget(tabs, 1);
+
+	connect(backButton, &QPushButton::clicked, this, &JobTrackingPage::backRequested);
+	connect(jobsList_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+		if (!item)
+			return;
+
+		const JobId jobId = static_cast<JobId>(item->data(kJobIdRole).toLongLong());
+		const AppointmentId appointmentId = static_cast<AppointmentId>(item->data(kAppointmentIdRole).toLongLong());
+		if (jobId <= 0 || appointmentId <= 0)
+			return;
+
+		loadJobDetail(jobId, appointmentId);
+		stack_->setCurrentIndex(1);
+	});
+
+	return page;
+}
+
+QWidget *JobTrackingPage::buildDetailView()
+{
+	auto *page = new QWidget(this);
+	auto *layout = new QVBoxLayout(page);
+	layout->setContentsMargins(40, 24, 40, 24);
+	layout->setSpacing(12);
+
+	auto *backButton = new QPushButton(tr("Back to jobs"), page);
+	backButton->setMaximumWidth(130);
+	layout->addWidget(backButton, 0, Qt::AlignLeft);
+
+	detailErrorLabel_ = new QLabel(page);
+	detailErrorLabel_->setStyleSheet("color: red;");
+	detailErrorLabel_->setVisible(false);
+	layout->addWidget(detailErrorLabel_);
+
+	detailStatusLabel_ = new QLabel(page);
+	detailStatusLabel_->setStyleSheet("color: green;");
+	detailStatusLabel_->setVisible(false);
+	layout->addWidget(detailStatusLabel_);
+
+	auto *trackerTitle = new QLabel(tr("Progress"), page);
+	QFont sectionFont = trackerTitle->font();
+	sectionFont.setBold(true);
+	trackerTitle->setFont(sectionFont);
+	layout->addWidget(trackerTitle);
+	layout->addWidget(buildProgressTracker());
+
+	auto *infoTitle = new QLabel(tr("Details"), page);
+	infoTitle->setFont(sectionFont);
+	layout->addWidget(infoTitle);
+
+	auto *infoForm = new QFormLayout();
+	vehicleValueLabel_ = new QLabel(tr("-"), page);
+	mechanicValueLabel_ = new QLabel(tr("-"), page);
+	startedValueLabel_ = new QLabel(tr("-"), page);
+	progressValueLabel_ = new QLabel(tr("-"), page);
+	infoForm->addRow(tr("Vehicle"), vehicleValueLabel_);
+	infoForm->addRow(tr("Mechanic"), mechanicValueLabel_);
+	infoForm->addRow(tr("Started"), startedValueLabel_);
+	infoForm->addRow(tr("Progress"), progressValueLabel_);
+	layout->addLayout(infoForm);
+
+	rescheduleSection_ = new QWidget(page);
+	auto *rescheduleLayout = new QVBoxLayout(rescheduleSection_);
+	rescheduleLayout->setContentsMargins(0, 0, 0, 0);
+	rescheduleLayout->setSpacing(8);
+
+	auto *rescheduleTitle = new QLabel(tr("Reschedule Proposal"), rescheduleSection_);
+	rescheduleTitle->setFont(sectionFont);
+	rescheduleLayout->addWidget(rescheduleTitle);
+
+	rescheduleTimeLabel_ = new QLabel(rescheduleSection_);
+	rescheduleLayout->addWidget(rescheduleTimeLabel_);
+
+	rescheduleNoteLabel_ = new QLabel(rescheduleSection_);
+	rescheduleNoteLabel_->setWordWrap(true);
+	rescheduleLayout->addWidget(rescheduleNoteLabel_);
+
+	auto *actionsRow = new QHBoxLayout();
+	acceptRescheduleButton_ = new QPushButton(tr("Accept"), rescheduleSection_);
+	declineRescheduleButton_ = new QPushButton(tr("Decline"), rescheduleSection_);
+	actionsRow->addWidget(acceptRescheduleButton_);
+	actionsRow->addWidget(declineRescheduleButton_);
+	actionsRow->addStretch();
+	rescheduleLayout->addLayout(actionsRow);
+
+	layout->addWidget(rescheduleSection_);
+	setRescheduleSectionVisible(false);
+
+	auto *activityTitle = new QLabel(tr("Activity log"), page);
+	activityTitle->setFont(sectionFont);
+	layout->addWidget(activityTitle);
+
+	activityLogList_ = new QListWidget(page);
+	activityLogList_->setAlternatingRowColors(true);
+	layout->addWidget(activityLogList_, 1);
+
+	connect(backButton, &QPushButton::clicked, this, [this]() {
+		stack_->setCurrentIndex(0);
+		loadJobs();
+	});
+	connect(acceptRescheduleButton_, &QPushButton::clicked, this, [this]() {
+		submitAppointmentStatus(QStringLiteral("CONFIRMED"));
+	});
+	connect(declineRescheduleButton_, &QPushButton::clicked, this, [this]() {
+		submitAppointmentStatus(QStringLiteral("CANCELLED"));
+	});
+
+	return page;
+}
+
+QWidget *JobTrackingPage::buildProgressTracker()
+{
+	auto *widget = new QWidget(this);
+	auto *root = new QVBoxLayout(widget);
+	root->setContentsMargins(0, 0, 0, 0);
+	root->setSpacing(4);
+
+	auto *circleRow = new QHBoxLayout();
+	circleRow->setContentsMargins(0, 0, 0, 0);
+	circleRow->setSpacing(8);
+
+	auto *labelRow = new QHBoxLayout();
+	labelRow->setContentsMargins(0, 0, 0, 0);
+	labelRow->setSpacing(8);
+
+	const QStringList labels{
+		tr("Received"), tr("Diagnostics"), tr("Parts"), tr("Repair"), tr("QA"), tr("Done")};
+
+	stageCircles_.clear();
+	stageLines_.clear();
+
+	for (int i = 0; i < labels.size(); ++i)
+	{
+		auto *circle = new QLabel(widget);
+		circle->setFixedSize(32, 32);
+		circle->setAlignment(Qt::AlignCenter);
+		stageCircles_.push_back(circle);
+		circleRow->addWidget(circle);
+
+		auto *label = new QLabel(labels[i], widget);
+		label->setAlignment(Qt::AlignCenter);
+		label->setMinimumWidth(72);
+		label->setStyleSheet("color: #666;");
+		labelRow->addWidget(label);
+
+		if (i < labels.size() - 1)
+		{
+			auto *line = new QFrame(widget);
+			line->setFixedHeight(3);
+			line->setMinimumWidth(28);
+			line->setFrameShape(QFrame::NoFrame);
+			stageLines_.push_back(line);
+			circleRow->addWidget(line, 1);
+
+			auto *spacer = new QWidget(widget);
+			spacer->setMinimumWidth(28);
+			labelRow->addWidget(spacer, 1);
+		}
+	}
+
+	root->addLayout(circleRow);
+	root->addLayout(labelRow);
+
+	updateProgressTracker(0);
+	return widget;
+}
+
+void JobTrackingPage::loadJobs()
+{
+	jobsList_->clear();
+	jobsEmptyLabel_->setVisible(false);
+
+	if (userId_ <= 0)
+	{
+		showError(tr("Unable to load jobs. Please log in again."));
+		jobsEmptyLabel_->setVisible(true);
+		return;
+	}
+
+	auto *reply = networkManager_->get(QString("/users/%1/jobs").arg(userId_));
+	connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+		reply->deleteLater();
+
+		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray body = reply->readAll();
+		if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+		{
+			showError(extractErrorMessage(body, tr("Failed to load jobs.")));
+			jobsEmptyLabel_->setVisible(true);
+			return;
+		}
+
+		const QJsonDocument doc = QJsonDocument::fromJson(body);
+		if (!doc.isArray())
+		{
+			showError(tr("Failed to load jobs."));
+			jobsEmptyLabel_->setVisible(true);
+			return;
+		}
+
+		populateJobsList(doc.array());
+	});
+}
+
+void JobTrackingPage::loadSymptomForms()
+{
+	formsList_->clear();
+	formsEmptyLabel_->setVisible(false);
+
+	if (userId_ <= 0)
+	{
+		showError(tr("Unable to load symptom forms. Please log in again."));
+		formsEmptyLabel_->setVisible(true);
+		return;
+	}
+
+	auto *remaining = new int(2);
+	auto *forms = new QJsonArray();
+	auto *appointments = new QJsonArray();
+
+	auto finalize = [this, remaining, forms, appointments]() {
+		if (*remaining > 0)
+			return;
+
+		populateFormsList(*forms, *appointments);
+		delete forms;
+		delete appointments;
+		delete remaining;
+	};
+
+	auto *symptomsReply = networkManager_->get(QString("/users/%1/symptoms").arg(userId_));
+	connect(symptomsReply, &QNetworkReply::finished, this, [this, symptomsReply, remaining, forms, finalize]() {
+		symptomsReply->deleteLater();
+
+		const int status = symptomsReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray body = symptomsReply->readAll();
+		if (symptomsReply->error() == QNetworkReply::NoError && (status < 400 || status == 0))
+		{
+			const QJsonDocument doc = QJsonDocument::fromJson(body);
+			if (doc.isArray())
+			{
+				*forms = doc.array();
+			}
+		}
+		else
+		{
+			showError(extractErrorMessage(body, tr("Failed to load symptom forms.")));
+		}
+
+		--(*remaining);
+		finalize();
+	});
+
+	auto *appointmentsReply = networkManager_->get(QString("/users/%1/appointments").arg(userId_));
+	connect(appointmentsReply, &QNetworkReply::finished, this, [this, appointmentsReply, remaining, appointments, finalize]() {
+		appointmentsReply->deleteLater();
+
+		const int status = appointmentsReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray body = appointmentsReply->readAll();
+		if (appointmentsReply->error() == QNetworkReply::NoError && (status < 400 || status == 0))
+		{
+			const QJsonDocument doc = QJsonDocument::fromJson(body);
+			if (doc.isArray())
+			{
+				*appointments = doc.array();
+			}
+		}
+		else
+		{
+			showError(extractErrorMessage(body, tr("Failed to load appointments.")));
+		}
+
+		--(*remaining);
+		finalize();
+	});
+}
+
+void JobTrackingPage::populateJobsList(const QJsonArray &jobs)
+{
+	jobsList_->clear();
+
+	QJsonArray activeJobs;
+	QJsonArray completedJobs;
+
+	for (const QJsonValue &value : jobs)
+	{
+		const QJsonObject job = value.toObject();
+		const QString stage = job.value("currentStage").toString().trimmed().toUpper();
+		if (stage == QStringLiteral("DONE"))
+		{
+			completedJobs.push_back(job);
+		}
+		else
+		{
+			activeJobs.push_back(job);
+		}
+	}
+
+	auto addJobItem = [this](const QJsonObject &job, bool muted) {
+		const JobId jobId = static_cast<JobId>(job.value("jobId").toVariant().toLongLong());
+		const AppointmentId appointmentId = static_cast<AppointmentId>(job.value("appointmentId").toVariant().toLongLong());
+		const QString vehicle = job.value("vehicleDescription").toString(tr("Unknown vehicle"));
+		const QString stageText = stageToDisplay(job.value("currentStage").toString());
+		const int percent = job.value("percentComplete").toInt();
+
+		auto *item = new QListWidgetItem(
+			QString("%1 | Stage: %2 | %3%").arg(vehicle, stageText).arg(percent),
+			jobsList_);
+		item->setData(kJobIdRole, static_cast<qint64>(jobId));
+		item->setData(kAppointmentIdRole, static_cast<qint64>(appointmentId));
+		item->setSizeHint(QSize(0, 42));
+
+		if (muted)
+		{
+			item->setForeground(QColor("#7a7a7a"));
+		}
+	};
+
+	for (const QJsonValue &value : activeJobs)
+	{
+		addJobItem(value.toObject(), false);
+	}
+
+	if (!completedJobs.isEmpty())
+	{
+		auto *header = new QListWidgetItem(tr("Completed"), jobsList_);
+		QFont headerFont = header->font();
+		headerFont.setBold(true);
+		header->setFont(headerFont);
+		header->setFlags(Qt::NoItemFlags);
+		header->setForeground(QColor("#666666"));
+
+		for (const QJsonValue &value : completedJobs)
+		{
+			addJobItem(value.toObject(), true);
+		}
+	}
+
+	jobsEmptyLabel_->setVisible(jobsList_->count() == 0);
+}
+
+void JobTrackingPage::populateFormsList(const QJsonArray &forms, const QJsonArray &appointments)
+{
+	formsList_->clear();
+
+	QHash<qint64, QString> statusByFormId;
+	for (const QJsonValue &value : appointments)
+	{
+		const QJsonObject appointment = value.toObject();
+		const qint64 formId = appointment.value("formId").toVariant().toLongLong();
+		if (formId <= 0)
+			continue;
+
+		if (!statusByFormId.contains(formId))
+		{
+			statusByFormId.insert(formId, appointment.value("status").toString(QStringLiteral("REQUESTED")));
+		}
+	}
+
+	for (const QJsonValue &value : forms)
+	{
+		const QJsonObject form = value.toObject();
+		const qint64 formId = form.value("formId").toVariant().toLongLong();
+		QString description = form.value("description").toString().simplified();
+		if (description.length() > 72)
+		{
+			description = description.left(69) + "...";
+		}
+
+		const int severity = form.value("severity").toInt();
+		const QString status = statusByFormId.value(formId, QStringLiteral("UNSCHEDULED"));
+
+		auto *item = new QListWidgetItem(
+			QString("[%1] | Severity: %2 | Status: %3").arg(description).arg(severity).arg(status),
+			formsList_);
+		item->setFlags(Qt::ItemIsEnabled);
+		item->setSizeHint(QSize(0, 42));
+	}
+
+	formsEmptyLabel_->setVisible(formsList_->count() == 0);
+}
+
+void JobTrackingPage::loadJobDetail(JobId jobId, AppointmentId appointmentId)
+{
+	currentJobId_ = jobId;
+	currentAppointmentId_ = appointmentId;
+	currentJob_ = QJsonObject();
+	currentAppointment_ = QJsonObject();
+	pendingDetailReplies_ = 2;
+
+	detailErrorLabel_->setVisible(false);
+	detailStatusLabel_->setVisible(false);
+	vehicleValueLabel_->setText(tr("Loading..."));
+	mechanicValueLabel_->setText(tr("Loading..."));
+	startedValueLabel_->setText(tr("Loading..."));
+	progressValueLabel_->setText(tr("Loading..."));
+	activityLogList_->clear();
+	setRescheduleSectionVisible(false);
+	updateProgressTracker(0);
+
+	if (currentJobId_ <= 0 || currentAppointmentId_ <= 0)
+	{
+		detailErrorLabel_->setText(tr("Invalid job details."));
+		detailErrorLabel_->setVisible(true);
+		pendingDetailReplies_ = 0;
+		return;
+	}
+
+	auto *jobReply = networkManager_->get(QString("/jobs/%1").arg(currentJobId_));
+	connect(jobReply, &QNetworkReply::finished, this, [this, jobReply]() {
+		jobReply->deleteLater();
+
+		const int status = jobReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray body = jobReply->readAll();
+		if (jobReply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+		{
+			detailErrorLabel_->setText(extractErrorMessage(body, tr("Failed to load job details.")));
+			detailErrorLabel_->setVisible(true);
+		}
+		else
+		{
+			const QJsonDocument doc = QJsonDocument::fromJson(body);
+			if (doc.isObject())
+			{
+				currentJob_ = doc.object();
+			}
+		}
+
+		--pendingDetailReplies_;
+		if (pendingDetailReplies_ == 0)
+		{
+			renderJobDetail();
+		}
+	});
+
+	auto *appointmentReply = networkManager_->get(QString("/appointments/%1").arg(currentAppointmentId_));
+	connect(appointmentReply, &QNetworkReply::finished, this, [this, appointmentReply]() {
+		appointmentReply->deleteLater();
+
+		const int status = appointmentReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray body = appointmentReply->readAll();
+		if (appointmentReply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+		{
+			detailErrorLabel_->setText(extractErrorMessage(body, tr("Failed to load appointment details.")));
+			detailErrorLabel_->setVisible(true);
+		}
+		else
+		{
+			const QJsonDocument doc = QJsonDocument::fromJson(body);
+			if (doc.isObject())
+			{
+				currentAppointment_ = doc.object();
+			}
+		}
+
+		--pendingDetailReplies_;
+		if (pendingDetailReplies_ == 0)
+		{
+			renderJobDetail();
+		}
+	});
+}
+
+void JobTrackingPage::renderJobDetail()
+{
+	if (currentJob_.isEmpty() && currentAppointment_.isEmpty())
+	{
+		return;
+	}
+
+	const QString vehicle = currentJob_.value("vehicleDescription").toString(
+		currentAppointment_.value("vehicleDescription").toString(tr("N/A")));
+	const QString mechanic = currentAppointment_.value("mechanicName").toString(tr("N/A"));
+	const QString started = currentJob_.value("startedAt").toString(
+		currentAppointment_.value("scheduledAt").toString(tr("N/A")));
+	const int progress = currentJob_.value("percentComplete").toInt();
+	const QString stage = currentJob_.value("currentStage").toString(QStringLiteral("RECEIVED"));
+
+	vehicleValueLabel_->setText(vehicle);
+	mechanicValueLabel_->setText(mechanic);
+	startedValueLabel_->setText(started);
+	progressValueLabel_->setText(QString("%1%").arg(progress));
+	updateProgressTracker(stageToIndex(stage));
+
+	activityLogList_->clear();
+	const QJsonArray notes = currentJob_.value("notes").toArray();
+	for (const QJsonValue &value : notes)
+	{
+		const QJsonObject note = value.toObject();
+		activityLogList_->addItem(
+			QString("[%1] %2: %3")
+				.arg(note.value("createdAt").toString())
+				.arg(note.value("type").toString())
+				.arg(note.value("text").toString()));
+	}
+	if (activityLogList_->count() == 0)
+	{
+		activityLogList_->addItem(tr("No activity yet."));
+	}
+
+	const QString appointmentStatus = currentAppointment_.value("status").toString().trimmed().toUpper();
+	const QString appointmentNote = currentAppointment_.value("note").toString().trimmed();
+	if (appointmentStatus == QStringLiteral("REQUESTED") && !appointmentNote.isEmpty())
+	{
+		rescheduleTimeLabel_->setText(
+			tr("Proposed time: %1").arg(currentAppointment_.value("scheduledAt").toString()));
+		rescheduleNoteLabel_->setText(
+			tr("Mechanic note: %1").arg(appointmentNote));
+		setRescheduleSectionVisible(true);
+	}
+	else
+	{
+		setRescheduleSectionVisible(false);
+	}
+}
+
+void JobTrackingPage::updateProgressTracker(int currentStageInt)
+{
+	if (currentStageInt < 0)
+		currentStageInt = 0;
+	if (currentStageInt >= stageCircles_.size())
+		currentStageInt = stageCircles_.size() - 1;
+
+	for (int i = 0; i < stageCircles_.size(); ++i)
+	{
+		QLabel *circle = stageCircles_[i];
+
+		QString bg;
+		QString fg;
+		QString marker;
+		if (i < currentStageInt)
+		{
+			bg = QStringLiteral("#2e7d32");
+			fg = QStringLiteral("white");
+			marker = QStringLiteral("v");
+		}
+		else if (i == currentStageInt)
+		{
+			bg = QStringLiteral("#1e88e5");
+			fg = QStringLiteral("white");
+			marker = QStringLiteral("o");
+		}
+		else
+		{
+			bg = QStringLiteral("#d0d0d0");
+			fg = QStringLiteral("#666666");
+			marker.clear();
+		}
+
+		circle->setText(marker);
+		circle->setStyleSheet(
+			QString("background:%1; color:%2; border:1px solid #8a8a8a; border-radius:16px; font-weight:700;")
+				.arg(bg, fg));
+	}
+
+	for (int i = 0; i < stageLines_.size(); ++i)
+	{
+		const bool done = (i < currentStageInt);
+		stageLines_[i]->setStyleSheet(QString("background:%1;").arg(done ? "#2e7d32" : "#c7c7c7"));
+	}
+}
+
+int JobTrackingPage::stageToIndex(const QString &stage) const
+{
+	const QString normalized = stage.trimmed().toUpper();
+	if (normalized == QStringLiteral("RECEIVED"))
+		return 0;
+	if (normalized == QStringLiteral("DIAGNOSTICS"))
+		return 1;
+	if (normalized == QStringLiteral("PARTS"))
+		return 2;
+	if (normalized == QStringLiteral("REPAIR"))
+		return 3;
+	if (normalized == QStringLiteral("QA"))
+		return 4;
+	if (normalized == QStringLiteral("DONE"))
+		return 5;
+	return 0;
+}
+
+QString JobTrackingPage::stageToDisplay(const QString &stage) const
+{
+	const QString normalized = stage.trimmed().toUpper();
+	if (normalized == QStringLiteral("RECEIVED"))
+		return tr("Received");
+	if (normalized == QStringLiteral("DIAGNOSTICS"))
+		return tr("Diagnostics");
+	if (normalized == QStringLiteral("PARTS"))
+		return tr("Parts");
+	if (normalized == QStringLiteral("REPAIR"))
+		return tr("Repair");
+	if (normalized == QStringLiteral("QA"))
+		return tr("QA");
+	if (normalized == QStringLiteral("DONE"))
+		return tr("Done");
+	return stage;
+}
+
+void JobTrackingPage::setRescheduleSectionVisible(bool visible)
+{
+	rescheduleSection_->setVisible(visible);
+}
+
+void JobTrackingPage::submitAppointmentStatus(const QString &nextStatus)
+{
+	if (currentAppointmentId_ <= 0 || currentAppointment_.isEmpty())
+	{
+		detailErrorLabel_->setText(tr("Unable to update appointment status."));
+		detailErrorLabel_->setVisible(true);
+		return;
+	}
+
+	QJsonObject payload = currentAppointment_;
+	payload["status"] = nextStatus;
+
+	acceptRescheduleButton_->setEnabled(false);
+	declineRescheduleButton_->setEnabled(false);
+
+	auto *reply = networkManager_->patch(
+		QString("/appointments/%1/status").arg(currentAppointmentId_),
+		QJsonDocument(payload).toJson(QJsonDocument::Compact));
+
+	connect(reply, &QNetworkReply::finished, this, [this, reply, nextStatus]() {
+		reply->deleteLater();
+		acceptRescheduleButton_->setEnabled(true);
+		declineRescheduleButton_->setEnabled(true);
+
+		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray body = reply->readAll();
+		if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+		{
+			detailErrorLabel_->setText(extractErrorMessage(body, tr("Failed to update appointment status.")));
+			detailErrorLabel_->setVisible(true);
+			return;
+		}
+
+		detailErrorLabel_->setVisible(false);
+		detailStatusLabel_->setText(
+			nextStatus == QStringLiteral("CONFIRMED")
+				? tr("Reschedule accepted.")
+				: tr("Appointment declined.")
+		);
+		detailStatusLabel_->setVisible(true);
+
+		loadJobDetail(currentJobId_, currentAppointmentId_);
+		loadJobs();
+	});
+}
+
+void JobTrackingPage::showError(const QString &message)
+{
+	if (message.trimmed().isEmpty())
+		return;
+	errorLabel_->setText(message);
+	errorLabel_->setVisible(true);
+}
+
+QString JobTrackingPage::extractErrorMessage(const QByteArray &body, const QString &fallback) const
+{
+	if (body.isEmpty())
+		return fallback;
+
+	const QJsonDocument doc = QJsonDocument::fromJson(body);
+	if (doc.isObject())
+	{
+		const QJsonObject obj = doc.object();
+		const QString message = obj.value("error").toString(
+			obj.value("message").toString(
+				obj.value("detail").toString()));
+		if (!message.trimmed().isEmpty())
+			return message;
+	}
+
+	const QString plain = QString::fromUtf8(body).trimmed();
+	if (!plain.isEmpty() && !plain.startsWith('<'))
+		return plain;
+
+	return fallback;
+}

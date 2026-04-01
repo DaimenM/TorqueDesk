@@ -25,7 +25,10 @@ CustomerService::CustomerService(DatabaseManager *db, RatingEngine &ratingEngine
 
 VehicleId CustomerService::addVehicle(UserId customerId, const VehicleCreate &vehicle)
 {
-	// check vin??
+	if (customerId <= 0)
+	{
+		throw std::invalid_argument("addVehicle: invalid customerId");
+	}
 	auto user = db->getUserRecordById(customerId);
 	if (!user.has_value())
 	{
@@ -78,20 +81,24 @@ VehicleDTO CustomerService::getVehicle(VehicleId vehicleId)
 
 std::vector<VehicleDTO> CustomerService::listVehicles(UserId customerId)
 {
+	if (customerId <= 0)
+	{
+		throw std::invalid_argument("listVehicles: invalid customerId");
+	}
 	if (!userExists(customerId))
 	{
-		throw std::runtime_error("listVehicles: customer not found");
+		throw std::runtime_error("Customer not found.");
 	}
 
 	// This check must happen for all functions before we proceed with the rest of the function
 	auto user = db->getUserRecordById(customerId);
 	if (!user.has_value())
 	{
-		throw std::runtime_error("listVehicles: customer not found");
+		throw std::runtime_error("Customer not found.");
 	}
 	if (user->role != UserRole::CUSTOMER)
 	{
-		throw std::runtime_error("listVehicles: user is not a customer");
+		throw std::runtime_error("Current user is not a customer.");
 	}
 
 	std::vector<VehicleDTO> result;
@@ -118,7 +125,7 @@ bool CustomerService::updateVehicle(VehicleId vehicleId, const VehicleUpdate &up
 {
 	if (!validateVehicleOwnership(updates.customerId, vehicleId))
 	{
-		throw std::runtime_error("updateVehicle: vehicle not found");
+		return false;
 	}
 	// This check must happen for all functions before we proceed with the rest of the function
 	auto vehicle = db->getVehicleById(vehicleId);
@@ -138,7 +145,7 @@ bool CustomerService::removeVehicle(VehicleId vehicleId)
 {
 	if (!vehicleExists(vehicleId))
 	{
-		throw std::runtime_error("removeVehicle: vehicle not found");
+		return false;
 	}
 	return db->deleteVehicle(vehicleId);
 }
@@ -274,6 +281,33 @@ JobDTO CustomerService::getJobStatus(JobId jobId)
 	}
 
 	return dto;
+}
+
+std::vector<JobDTO> CustomerService::listJobs(UserId customerId)
+{
+	if (customerId <= 0)
+	{
+		throw std::invalid_argument("listJobs: invalid customerId");
+	}
+
+	auto jobs = db->listJobsForCustomer(customerId);
+	std::vector<JobDTO> dtos;
+	dtos.reserve(jobs.size());
+
+	for (const auto &job : jobs)
+	{
+		JobDTO dto = getJobStatus(job.id);
+
+		auto vehicle = db->getVehicleById(job.vehicleId);
+		if (vehicle.has_value())
+		{
+			dto.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
+		}
+
+		dtos.push_back(std::move(dto));
+	}
+
+	return dtos;
 }
 
 void CustomerService::unsubscribeFromJobUpdates(SubscriptionId subscriptionId)

@@ -1,13 +1,89 @@
-//
-// Created by Sviatoslav Kolodii on 2026-03-18.
-//
+#pragma once
 
-#ifndef TORQUEDESK_JOBTRACKINGPAGE_H
-#define TORQUEDESK_JOBTRACKINGPAGE_H
+#include <QWidget>
+#include <QString>
+#include <QVector>
+#include <QJsonObject>
 
+#include "torquedesk/Types.h"
 
-class JobTrackingPage {
+class TorqueNetworkManager;
+class QStackedWidget;
+class QTabWidget;
+class QListWidget;
+class QLabel;
+class QPushButton;
+class QFrame;
+class QByteArray;
+class QJsonArray;
+
+class JobTrackingPage : public QWidget
+{
+	Q_OBJECT
+
+public:
+	explicit JobTrackingPage(TorqueNetworkManager *networkManager, QWidget *parent = nullptr);
+	~JobTrackingPage() override;
+
+	void setUserId(UserId userId);
+	void loadPage();
+
+signals:
+	void backRequested();
+
+private:
+	void buildUi();
+	QWidget *buildTabsView();
+	QWidget *buildDetailView();
+	QWidget *buildProgressTracker();
+
+	void loadJobs();
+	void loadSymptomForms();
+	void populateJobsList(const QJsonArray &jobs);
+	void populateFormsList(const QJsonArray &forms, const QJsonArray &appointments);
+
+	void loadJobDetail(JobId jobId, AppointmentId appointmentId);
+	void renderJobDetail();
+	void updateProgressTracker(int currentStageInt);
+	int stageToIndex(const QString &stage) const;
+	QString stageToDisplay(const QString &stage) const;
+
+	void setRescheduleSectionVisible(bool visible);
+	void submitAppointmentStatus(const QString &nextStatus);
+
+	void showError(const QString &message);
+	QString extractErrorMessage(const QByteArray &body, const QString &fallback) const;
+
+	TorqueNetworkManager *networkManager_ = nullptr;
+	UserId userId_ = -1;
+
+	QStackedWidget *stack_ = nullptr;
+
+	QListWidget *jobsList_ = nullptr;
+	QLabel *jobsEmptyLabel_ = nullptr;
+	QListWidget *formsList_ = nullptr;
+	QLabel *formsEmptyLabel_ = nullptr;
+	QLabel *errorLabel_ = nullptr;
+
+	QLabel *detailErrorLabel_ = nullptr;
+	QLabel *detailStatusLabel_ = nullptr;
+	QLabel *vehicleValueLabel_ = nullptr;
+	QLabel *mechanicValueLabel_ = nullptr;
+	QLabel *startedValueLabel_ = nullptr;
+	QLabel *progressValueLabel_ = nullptr;
+	QWidget *rescheduleSection_ = nullptr;
+	QLabel *rescheduleTimeLabel_ = nullptr;
+	QLabel *rescheduleNoteLabel_ = nullptr;
+	QPushButton *acceptRescheduleButton_ = nullptr;
+	QPushButton *declineRescheduleButton_ = nullptr;
+	QListWidget *activityLogList_ = nullptr;
+
+	QVector<QLabel *> stageCircles_;
+	QVector<QFrame *> stageLines_;
+
+	JobId currentJobId_ = -1;
+	AppointmentId currentAppointmentId_ = -1;
+	QJsonObject currentJob_;
+	QJsonObject currentAppointment_;
+	int pendingDetailReplies_ = 0;
 };
-
-
-#endif //TORQUEDESK_JOBTRACKINGPAGE_H

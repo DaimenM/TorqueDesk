@@ -121,6 +121,15 @@ CustomersHandler::handle(const http::request<http::string_body> &req,
         co_return co_await getAppointmentsForUser(userId, ver, ka, ctx, pool);
     }
 
+    // ── GET /users/{id}/jobs ─────────────────────────────────────────
+    if (path_parts.size() == 3 && path_parts[2] == "jobs")
+    {
+        if (req.method() != http::verb::get)
+            co_return http_utils::make_error(http::status::method_not_allowed,
+                                             "Method not allowed", ver, ka);
+        co_return co_await getJobsForUser(userId, ver, ka, ctx, pool);
+    }
+
     // ── GET /users/{id}/reviews ──────────────────────────────────────
     if (path_parts.size() == 3 && path_parts[2] == "reviews")
     {
@@ -184,7 +193,7 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
 
     auto now = std::chrono::system_clock::now();
     auto time_t_now = std::chrono::system_clock::to_time_t(now);
-    
+
     cc.createdAt = std::ctime(&time_t_now);
     cc.role = role;
 
@@ -225,7 +234,7 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
     // If mechanic, create mechanic profile with the values in the body
     if (role == UserRole::MECHANIC)
     {
-        std::string displayName = body.value("displayName", "");
+        std::string displayName = fullName;
         std::string shopName = body["shopName"].get<std::string>();
         std::vector<std::string> specialties = body.value("specialties", std::vector<std::string>());
         std::double_t hourlyRate = body["hourlyRate"].get<std::double_t>();
@@ -747,6 +756,42 @@ CustomersHandler::getAppointmentsForUser(UserId userId, unsigned ver, bool ka,
 
     co_return http_utils::make_json_response(http::status::ok,
                                              json(res.appointments), ver, ka);
+}
+
+// GET /users/{id}/jobs
+net::awaitable<http::response<http::string_body>>
+CustomersHandler::getJobsForUser(UserId userId, unsigned ver, bool ka,
+                                 ServiceContext &ctx, net::thread_pool &pool)
+{
+    struct Result
+    {
+        std::vector<JobDTO> jobs;
+        std::string error;
+    };
+
+    auto res = co_await net::co_spawn(
+        pool,
+        [&ctx, userId]() -> net::awaitable<Result>
+        {
+            Result r;
+            try
+            {
+                r.jobs = ctx.customerService.listJobs(userId);
+            }
+            catch (const std::exception &e)
+            {
+                r.error = e.what();
+            }
+            co_return r;
+        },
+        net::use_awaitable);
+
+    if (!res.error.empty())
+        co_return http_utils::make_error(http::status::internal_server_error,
+                                         res.error, ver, ka);
+
+    co_return http_utils::make_json_response(http::status::ok,
+                                             json(res.jobs), ver, ka);
 }
 
 // =====================================================================

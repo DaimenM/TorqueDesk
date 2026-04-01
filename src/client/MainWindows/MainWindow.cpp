@@ -21,6 +21,7 @@
 #include "../Customer/MechanicSearchPage.h"
 #include "../Customer/BookAppointmentPage.h"
 #include "../Customer/MyVehiclesPage.h"
+#include "../Customer/JobTrackingPage.h"
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
@@ -45,6 +46,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     mechanicSearchPage = new MechanicSearchPage(customerService, this);
     bookAppointmentPage = new BookAppointmentPage(customerService, this);
     myVehiclesPage = new MyVehiclesPage(customerService, this);
+    jobTrackingPage = new JobTrackingPage(networkManager, this);
 
     stack->addWidget(landingPage);           // 0 – LandingIndex
     stack->addWidget(signUpPage);            // 1 – SignUpIndex
@@ -58,6 +60,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     stack->addWidget(mechanicSearchPage);    // 9 – MechanicSearchIndex
     stack->addWidget(bookAppointmentPage);   // 10 – BookAppointmentIndex
     stack->addWidget(myVehiclesPage);        // 11 – VehiclesIndex
+    stack->addWidget(jobTrackingPage);       // 12 – JobTrackingIndex
 
     stack->setCurrentIndex(LandingIndex);
 
@@ -91,6 +94,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             this, &MainWindow::showSymptomFormPage);
     connect(homePage, &HomePage::vehiclesRequested,
             this, &MainWindow::showVehiclesPage);
+        connect(homePage, &HomePage::jobDoneRequested,
+            this, &MainWindow::showJobTrackingPage);
 
     // ── Booking flow ─────────────────────────────────────────────────────
     connect(symptomFormPage, &SymptomFormPage::backRequested,
@@ -126,6 +131,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             this, [this]() {
                 stack->setCurrentIndex(HomeIndex);
             });
+    connect(jobTrackingPage, &JobTrackingPage::backRequested,
+            this, &MainWindow::showPostLoginPage);
 
     // ── Mechanic dashboard ────────────────────────────────────────────────
     connect(mechanicDashboardPage, &MechanicDashboardPage::backRequested,
@@ -333,4 +340,11 @@ void MainWindow::showVehiclesPage()
     myVehiclesPage->setUserId(currentUserId_);
     myVehiclesPage->loadPage();
     stack->setCurrentIndex(VehiclesIndex);
+}
+
+void MainWindow::showJobTrackingPage()
+{
+    jobTrackingPage->setUserId(currentUserId_);
+    jobTrackingPage->loadPage();
+    stack->setCurrentIndex(JobTrackingIndex);
 }

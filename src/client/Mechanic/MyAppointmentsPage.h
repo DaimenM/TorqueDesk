@@ -47,6 +47,8 @@ private:
     MechanicService      *m_service     = nullptr;
     UserId                m_mechanicId  = -1;
     QString               m_selectedAppointmentId;
+    UserId                m_selectedCustomerId = -1;
+    UserId                m_selectedMechanicId = -1;
 
     // List panel
     QStackedWidget *m_stack        = nullptr;

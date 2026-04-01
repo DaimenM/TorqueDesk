@@ -194,6 +194,8 @@ void MyAppointmentsPage::onAppointmentsLoaded(const QJsonArray &appts)
     for (const QJsonValue &val : appts) {
         const QJsonObject a = val.toObject();
         const QString id          = QString::number(a["appointmentId"].toInt());
+        const UserId customerId   = static_cast<UserId>(a["customerId"].toInt(-1));
+        const UserId mechanicId   = static_cast<UserId>(a["mechanicId"].toInt(-1));
         const QString customer    = a["customerName"].toString(tr("Unknown"));
         const QString vehicle     = a["vehicleDescription"].toString(tr("Unknown vehicle"));
         const QString symptoms    = a["symptoms"].toString();
@@ -208,6 +210,8 @@ void MyAppointmentsPage::onAppointmentsLoaded(const QJsonArray &appts)
         item->setData(Qt::UserRole + 3, symptoms);
         item->setData(Qt::UserRole + 4, scheduledAt);
         item->setData(Qt::UserRole + 5, statusStr);
+        item->setData(Qt::UserRole + 6, static_cast<qint64>(customerId));
+        item->setData(Qt::UserRole + 7, static_cast<qint64>(mechanicId));
         m_list->addItem(item);
     }
 }
@@ -215,6 +219,8 @@ void MyAppointmentsPage::onAppointmentsLoaded(const QJsonArray &appts)
 void MyAppointmentsPage::onAppointmentSelected(QListWidgetItem *item)
 {
     if (!item) return;
+    m_selectedCustomerId = static_cast<UserId>(item->data(Qt::UserRole + 6).toLongLong());
+    m_selectedMechanicId = static_cast<UserId>(item->data(Qt::UserRole + 7).toLongLong());
     showDetail(
         item->data(Qt::UserRole + 0).toString(),
         item->data(Qt::UserRole + 1).toString(),
@@ -253,7 +259,7 @@ void MyAppointmentsPage::showDetail(const QString &appointmentId,
 
 void MyAppointmentsPage::onAcceptClicked()
 {
-    if (m_selectedAppointmentId.isEmpty()) return;
+    if (m_selectedAppointmentId.isEmpty() || m_selectedCustomerId <= 0 || m_selectedMechanicId <= 0) return;
     m_acceptButton->setEnabled(false);
     m_declineButton->setEnabled(false);
 
@@ -262,7 +268,7 @@ void MyAppointmentsPage::onAcceptClicked()
 
 void MyAppointmentsPage::onDeclineClicked()
 {
-    if (m_selectedAppointmentId.isEmpty()) return;
+    if (m_selectedAppointmentId.isEmpty() || m_selectedCustomerId <= 0 || m_selectedMechanicId <= 0) return;
     m_acceptButton->setEnabled(false);
     m_declineButton->setEnabled(false);
 

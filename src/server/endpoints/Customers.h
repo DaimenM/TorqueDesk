@@ -70,6 +70,11 @@ private:
   getAppointmentsForUser(UserId userId, unsigned ver, bool ka,
                          ServiceContext &ctx, net::thread_pool &pool);
 
+  // GET /users/{id}/jobs
+  net::awaitable<http::response<http::string_body>>
+  getJobsForUser(UserId userId, unsigned ver, bool ka,
+                 ServiceContext &ctx, net::thread_pool &pool);
+
   // GET /users/{id}/reviews
   net::awaitable<http::response<http::string_body>>
   getReviewsByUser(UserId userId, unsigned ver, bool ka,

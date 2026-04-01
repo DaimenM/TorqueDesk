@@ -866,6 +866,48 @@ std::vector<JobRecord> DatabaseManager::listOpenJobsForMechanic(MechanicId mecha
     }
 }
 
+std::vector<JobRecord> DatabaseManager::listJobsForCustomer(UserId customerId)
+{
+    std::vector<JobRecord> results;
+    if (customerId <= 0)
+        return results;
+
+    try
+    {
+        ensureJobsSchema(db);
+
+        SQLite::Statement stmt(
+            db,
+            "SELECT id, appointmentId, mechanicId, customerId, vehicleId, stage, percentComplete, updatedAt, startedAt, completedAt "
+            "FROM jobs WHERE customerId = ?");
+
+        stmt.bind(1, static_cast<int64_t>(customerId));
+
+        while (stmt.executeStep())
+        {
+            JobRecord rec{};
+            rec.id = static_cast<JobId>(stmt.getColumn(0).getInt64());
+            rec.appointmentId = static_cast<AppointmentId>(stmt.getColumn(1).getInt64());
+            rec.mechanicId = static_cast<MechanicId>(stmt.getColumn(2).getInt64());
+            rec.customerId = static_cast<UserId>(stmt.getColumn(3).getInt64());
+            rec.vehicleId = static_cast<VehicleId>(stmt.getColumn(4).getInt64());
+            rec.stage = static_cast<JobStage>(stmt.getColumn(5).getInt());
+            rec.percentComplete = stmt.getColumn(6).getInt();
+            rec.updatedAt = stmt.getColumn(7).isNull() ? "" : stmt.getColumn(7).getText();
+            rec.startedAt = stmt.getColumn(8).isNull() ? "" : stmt.getColumn(8).getText();
+            rec.completedAt = stmt.getColumn(9).isNull() ? "" : stmt.getColumn(9).getText();
+
+            results.push_back(std::move(rec));
+        }
+
+        return results;
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("listJobsForCustomer failed: ") + e.what());
+    }
+}
+
 bool DatabaseManager::updateJobStage(JobId jobId, JobStage stage, int percentComplete)
 {
     if (jobId <= 0)

@@ -167,6 +167,8 @@ public:
     std::optional<JobRecord> getJobById(JobId jobId);
     /// @brief List open (non-complete) jobs for a mechanic.
     std::vector<JobRecord> listOpenJobsForMechanic(MechanicId mechanicId);
+    /// @brief List all jobs (including complete) for a customer.
+    std::vector<JobRecord> listJobsForCustomer(UserId customerId);
     /// @brief Update a job's stage and percent-complete.
     bool updateJobStage(JobId jobId, JobStage stage, int percentComplete);
     /// @brief Mark a job as complete (stage=DONE, 100%).

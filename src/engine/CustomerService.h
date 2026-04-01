@@ -129,6 +129,8 @@ public:
 
     // ---- Job Tracking ----
 
+    /// @brief List all jobs for a customer.
+    std::vector<JobDTO> listJobs(UserId customerId);
     /// @brief Get current job status and notes.
     JobDTO getJobStatus(JobId jobId);
     /// @brief Unsubscribe from real-time job updates.
