@@ -2,6 +2,7 @@
  * @file DatabaseManager.h
  * @brief SQLite database layer — CRUD for all entities (users, vehicles,
  *        symptom forms, mechanics, appointments, jobs, reviews).
+ * @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
  */
 #ifndef DATABASEMANAGER_H
 #define DATABASEMANAGER_H
@@ -18,6 +19,7 @@
 ///
 /// All DB operations go through this class. The server owns one instance
 /// shared across sessions; blocking calls are dispatched to a thread pool.
+/// @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
 class DatabaseManager
 {
 private:

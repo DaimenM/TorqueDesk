@@ -2,6 +2,7 @@
  * @file CustomerService.h
  * @brief Business logic layer for customer operations — profiles, vehicles,
  *        symptom forms, mechanic discovery, appointments, jobs, and reviews.
+ * @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
  */
 #ifndef CUSTOMERSERVICE_H
 #define CUSTOMERSERVICE_H
@@ -12,11 +13,11 @@
 
 #include "DatabaseManager.h"
 #include "RatingEngine.h"
-#include "ProfitabilityEngine.h"
 #include "Records.h"
 #include "torquedesk/DTO.h"
 
 /// @brief Abstract validator interface for customer-facing input validation.
+/// @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
 class CustomerValidator
 {
 public:
@@ -45,17 +46,23 @@ public:
 
 /// @brief Service handling all customer-facing business logic.
 ///
-/// Delegates DB access to DatabaseManager, scoring to RatingEngine/ProfitabilityEngine,
+/// Delegates DB access to DatabaseManager, scoring to RatingEngine,
 /// and input validation to a CustomerValidator implementation.
+/// @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
 class CustomerService
 {
 private:
     DatabaseManager *db;                      ///< shared DB instance
     RatingEngine &ratingEngine;               ///< mechanic scoring engine
-    ProfitabilityEngine &profitabilityEngine; ///< cost estimation engine
     CustomerValidator &validator;             ///< input validator
 
+    /// @brief Check whether a user record exists.
+    /// @param userId User id to check.
+    /// @return True when the user exists.
     bool userExists(UserId userId);
+    /// @brief Check whether a vehicle record exists.
+    /// @param vehicleId Vehicle id to check.
+    /// @return True when the vehicle exists.
     bool vehicleExists(VehicleId vehicleId);
     /// @brief Verify customer owns the given vehicle, throw if not.
     bool validateVehicleOwnership(UserId customerId, VehicleId vehicleId);
@@ -67,18 +74,23 @@ private:
     std::vector<MechanicRecord> loadCandidateMechanics(const SymptomFormDTO &form, const MechanicSearchFilter &filters);
     /// @brief Score and sort candidate mechanics by match quality.
     std::vector<MechanicMatch> scoreAndRank(const std::vector<MechanicRecord> &candidates, const SymptomFormDTO &form);
+    /// @brief Check whether a symptom form exists.
+    /// @param formId Symptom form id to check.
+    /// @return True when the form exists.
     bool formExists(SymptomFormId formId);
+    /// @brief Hash a plaintext password for storage.
+    /// @param plaintext Raw password string.
+    /// @return Password hash string.
     std::string hashPassword(const std::string &plaintext);
 
 public:
     /// @brief Construct the customer service with required dependencies.
     /// @param db Pointer to shared DatabaseManager.
     /// @param ratingEngine Shared rating engine.
-    /// @param profitabilityEngine Shared profitability engine.
     /// @param validator Shared input validator.
     /// @throws std::invalid_argument If db is null.
     CustomerService(DatabaseManager *db, RatingEngine &ratingEngine,
-                    ProfitabilityEngine &profitabilityEngine, CustomerValidator &validator);
+                    CustomerValidator &validator);
 
     // ---- Customer Profile ----
 
@@ -142,6 +154,10 @@ public:
     /// @param vehicleId Vehicle id.
     /// @return True when deleted, false when missing.
     bool removeVehicle(VehicleId vehicleId);
+    /// @brief Validate customer ownership of a vehicle.
+    /// @param customerId Customer user id.
+    /// @param vehicleId Vehicle id.
+    /// @return True when the customer owns the vehicle.
     bool validateVehicle(UserId customerId, VehicleId vehicleId);
 
     // ---- Symptom Forms ----

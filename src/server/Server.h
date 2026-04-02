@@ -11,7 +11,6 @@
 
 #include "../engine/DatabaseManager.h"
 #include "../engine/RatingEngine.h"
-#include "../engine/ProfitabilityEngine.h"
 #include "../engine/DefaultCustomerValidator.h"
 #include "../engine/CustomerService.h"
 #include "../engine/MechanicService.h"
@@ -45,7 +44,6 @@ private:
 
     // --- Engine services (owned by Server, shared across sessions) ---
     RatingEngine           ratingEngine_;
-    ProfitabilityEngine    profitabilityEngine_;
     DefaultCustomerValidator validator_;
     CustomerService        customerService_;
     MechanicService        mechanicService_;

@@ -1,6 +1,7 @@
 /**
  * @file ChatService.h
  * @brief Business logic for conversations and chat messages.
+ * @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
  */
 #pragma once
 
@@ -10,6 +11,8 @@
 #include <string>
 #include <vector>
 
+/// @brief Service for conversation list, thread reads, and message sending.
+/// @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
 class ChatService
 {
 public:

@@ -18,8 +18,6 @@ add_library(TorqueEngine STATIC
     MechanicService.h
     RatingEngine.cpp
     RatingEngine.h
-    ProfitabilityEngine.cpp
-    ProfitabilityEngine.h
     AuthService.cpp
     AuthService.h
     ChatService.cpp

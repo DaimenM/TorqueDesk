@@ -527,6 +527,8 @@ inline void to_json(json &j, const JobDTO &jd)
         {"customerName", jd.customerName},
         {"customerEmail", jd.customerEmail},
         {"vehicleDescription", jd.vehicleDescription},
+        {"customerRating", jd.customerRating},
+        {"hasCustomerRating", jd.hasCustomerRating},
         {"isBlocked", jd.isBlocked},
         {"labourItems", jd.labourItems},
         {"totalHours", jd.totalHours},
@@ -551,6 +553,8 @@ inline void from_json(const json &j, JobDTO &jd)
     jd.customerName = j.value("customerName", std::string{});
     jd.customerEmail = j.value("customerEmail", std::string{});
     jd.vehicleDescription = j.value("vehicleDescription", std::string{});
+    jd.customerRating = j.value("customerRating", 0.0);
+    jd.hasCustomerRating = j.value("hasCustomerRating", false);
     jd.isBlocked = j.value("isBlocked", false);
     if (j.contains("labourItems"))
         jd.labourItems = j.at("labourItems").get<std::vector<LabourItemDTO>>();

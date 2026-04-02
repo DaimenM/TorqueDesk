@@ -183,8 +183,12 @@ void MyJobsPage::populateList(QListWidget *list, QLabel *emptyLabel, const QJson
         auto *item = new QListWidgetItem(list);
         if (completed) {
             const QString completedAt = DateTimeUtils::formatIsoDateTime(j["completedAt"].toString(), tr("N/A"));
-            item->setText(QString("Job #%1  |  %2  |  %3  |  Completed %4")
-                              .arg(jobId).arg(customer).arg(vehicle).arg(completedAt));
+            const bool hasRating = j["hasCustomerRating"].toBool(false);
+            const QString ratingText = hasRating
+                                           ? tr("Rating %1/5").arg(QString::number(j["customerRating"].toDouble(), 'g', 2))
+                                           : tr("Not rated");
+            item->setText(QString("Job #%1  |  %2  |  %3  |  Completed %4  |  %5")
+                              .arg(jobId).arg(customer).arg(vehicle).arg(completedAt).arg(ratingText));
         } else {
             item->setText(QString("Job #%1  |  %2  |  %3  |  %4 (%5%)")
                               .arg(jobId).arg(customer).arg(vehicle).arg(stage).arg(pct));

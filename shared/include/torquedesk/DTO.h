@@ -236,6 +236,8 @@ struct JobDTO
     std::string customerName;
     std::string customerEmail;
     std::string vehicleDescription;
+    double customerRating{0.0};
+    bool hasCustomerRating{false};
     bool isBlocked{false};
     std::vector<LabourItemDTO> labourItems;
     double totalHours{0.0};

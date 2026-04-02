@@ -1,6 +1,7 @@
 /**
  * @file AuthService.h
  * @brief Authentication service — registration, login, password hashing.
+ * @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
  */
 #pragma once
 
@@ -11,6 +12,7 @@
 #include <DTO.h>
 
 /// @brief Handles user registration, login, and password hashing via libsodium.
+/// @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
 class AuthService
 {
 public:
