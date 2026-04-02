@@ -16,6 +16,9 @@ class QStackedWidget;
 class QJsonArray;
 class QLineEdit;
 class MechanicService;
+class QTimer;
+class QShowEvent;
+class QHideEvent;
 
 class MyAppointmentsPage : public QWidget {
     Q_OBJECT
@@ -39,8 +42,11 @@ private slots:
     void onAppointmentAccepted();
     void onAppointmentDeclined();
     void onAppointmentRescheduleProposed();
+    void onPollTimeout();
 
 private:
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
     void buildUI();
     void showList();
     void showDetail(const QString &appointmentId,
@@ -56,6 +62,9 @@ private:
     QString               m_selectedStatus;
     UserId                m_selectedCustomerId = -1;
     UserId                m_selectedMechanicId = -1;
+    QTimer               *m_pollTimer = nullptr;
+    bool                  m_requestInFlight = false;
+    bool                  m_actionInFlight = false;
 
     // List panel
     QStackedWidget *m_stack        = nullptr;

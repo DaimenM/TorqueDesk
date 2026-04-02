@@ -12,6 +12,7 @@ class CustomerService;
 class QStackedWidget;
 class QTabWidget;
 class QListWidget;
+class QListWidgetItem;
 class QLabel;
 class QPushButton;
 class QFrame;
@@ -51,6 +52,19 @@ private:
 
 	void setRescheduleSectionVisible(bool visible);
 	void submitAppointmentStatus(const QString &nextStatus);
+	void submitAppointmentStatusPayload(const QJsonObject &appointment,
+								 const QString &nextStatus,
+								 bool fromForms,
+								 AppointmentId sourceAppointmentId);
+	void submitRescheduleProposal(const QJsonObject &appointment,
+							   bool fromForms,
+							   AppointmentId sourceAppointmentId);
+	bool promptRescheduleProposal(const QString &currentScheduledAt,
+						   QString *scheduledAtOut,
+						   QString *noteOut);
+	void handleFormItemClicked(QListWidgetItem *item);
+	void tryOpenAcceptedAppointmentDetail(AppointmentId appointmentId);
+	void showStatus(const QString &message);
 
 	void showError(const QString &message);
 	QString extractErrorMessage(const QByteArray &body, const QString &fallback) const;
@@ -66,6 +80,7 @@ private:
 	QListWidget *formsList_ = nullptr;
 	QLabel *formsEmptyLabel_ = nullptr;
 	QLabel *errorLabel_ = nullptr;
+	QLabel *statusLabel_ = nullptr;
 
 	QLabel *detailErrorLabel_ = nullptr;
 	QLabel *detailStatusLabel_ = nullptr;
@@ -78,6 +93,7 @@ private:
 	QLabel *rescheduleNoteLabel_ = nullptr;
 	QPushButton *acceptRescheduleButton_ = nullptr;
 	QPushButton *declineRescheduleButton_ = nullptr;
+	QPushButton *rescheduleButton_ = nullptr;
 	QListWidget *activityLogList_ = nullptr;
 
 	QVector<QLabel *> stageCircles_;
@@ -88,4 +104,8 @@ private:
 	QJsonObject currentJob_;
 	QJsonObject currentAppointment_;
 	int pendingDetailReplies_ = 0;
+
+	bool pendingStatusFromForms_ = false;
+	AppointmentId pendingStatusAppointmentId_ = -1;
+	QString pendingStatusTarget_;
 };

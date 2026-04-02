@@ -29,10 +29,10 @@ public:
     // ---- Jobs ----
 
     void loadJobs(UserId mechanicId);
-    void loadJobDetail(int jobId);
-    void updateJobStage(int jobId, const QJsonObject &body);
-    void completeJob(int jobId, const QJsonObject &body);
-    void addNote(int jobId, const QJsonObject &body);
+    void loadJobDetail(JobId jobId);
+    void updateJobStage(JobId jobId, UserId mechanicId, JobStage stage, int percentComplete, const QString &note);
+    void completeJob(JobId jobId, UserId mechanicId, const QString &note);
+    void addNote(JobId jobId, UserId mechanicId, const QString &text);
 
 signals:
     // Appointments

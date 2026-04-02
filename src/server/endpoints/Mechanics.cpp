@@ -4,6 +4,14 @@
  */
 #include "Mechanics.h"
 
+namespace
+{
+bool canAccessMechanicRoute(const std::optional<AuthInfo> &auth, MechanicId mechanicId)
+{
+  return auth.has_value() && auth->role == UserRole::MECHANIC && auth->userId == mechanicId;
+}
+}
+
 net::awaitable<http::response<http::string_body>>
 MechanicsHandler::handle(const http::request<http::string_body> &req,
                          const std::vector<std::string> &path_parts,
@@ -52,17 +60,17 @@ MechanicsHandler::handle(const http::request<http::string_body> &req,
     if (path_parts[2] == "jobs" && req.method() == http::verb::get)
     {
       // GET /mechanics/{id}/jobs
-      co_return co_await listOpenJobs(id, ver, ka, ctx, pool);
+      co_return co_await listOpenJobs(id, ver, ka, ctx, pool, auth);
     }
     if (path_parts[2] == "appointments" && req.method() == http::verb::get)
     {
       // GET /mechanics/{id}/appointments
-      co_return co_await listMechanicAppts(id, ver, ka, ctx, pool);
+      co_return co_await listMechanicAppts(id, ver, ka, ctx, pool, auth);
     }
     if (path_parts[2] == "reviews" && req.method() == http::verb::get)
     {
       // GET /mechanics/{id}/reviews
-      co_return co_await listMechanicReviews(id, ver, ka, ctx, pool);
+      co_return co_await listMechanicReviews(id, ver, ka, ctx, pool, auth);
     }
     co_return http_utils::make_error(http::status::not_found,
                                      "Not found", ver, ka);
@@ -228,8 +236,13 @@ MechanicsHandler::updateProfile(MechanicId id, const http::request<http::string_
 // GET /mechanics/{id}/jobs
 net::awaitable<http::response<http::string_body>>
 MechanicsHandler::listOpenJobs(MechanicId mechId, unsigned ver, bool ka,
-                               ServiceContext &ctx, net::thread_pool &pool)
+                               ServiceContext &ctx, net::thread_pool &pool,
+                               const std::optional<AuthInfo> &auth)
 {
+  if (!canAccessMechanicRoute(auth, mechId))
+    co_return http_utils::make_error(http::status::forbidden,
+                                     "Forbidden", ver, ka);
+
   struct Result
   {
     std::vector<JobDTO> jobs;
@@ -264,8 +277,13 @@ MechanicsHandler::listOpenJobs(MechanicId mechId, unsigned ver, bool ka,
 // GET /mechanics/{id}/appointments
 net::awaitable<http::response<http::string_body>>
 MechanicsHandler::listMechanicAppts(MechanicId id, unsigned ver, bool ka,
-                                    ServiceContext &ctx, net::thread_pool &pool)
+                                    ServiceContext &ctx, net::thread_pool &pool,
+                                    const std::optional<AuthInfo> &auth)
 {
+  if (!canAccessMechanicRoute(auth, id))
+    co_return http_utils::make_error(http::status::forbidden,
+                                     "Forbidden", ver, ka);
+
   struct Result
   {
     std::vector<AppointmentDTO> appointments;
@@ -300,8 +318,13 @@ MechanicsHandler::listMechanicAppts(MechanicId id, unsigned ver, bool ka,
 // GET /mechanics/{id}/reviews
 net::awaitable<http::response<http::string_body>>
 MechanicsHandler::listMechanicReviews(MechanicId mechId, unsigned ver, bool ka,
-                                      ServiceContext &ctx, net::thread_pool &pool)
+                                      ServiceContext &ctx, net::thread_pool &pool,
+                                      const std::optional<AuthInfo> &auth)
 {
+  if (!canAccessMechanicRoute(auth, mechId))
+    co_return http_utils::make_error(http::status::forbidden,
+                                     "Forbidden", ver, ka);
+
   struct Result
   {
     std::vector<ReviewDTO> reviews;

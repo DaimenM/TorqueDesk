@@ -125,21 +125,42 @@ JobsHandler::updateStage(JobId id, const http::request<http::string_body> &req,
                                      "Invalid JSON", ver, ka);
 
   MechanicId mechanicId = body.value("mechanicId", MechanicId{0});
-  int stageInt = body.value("stage", -1);
   int percentComplete = body.value("percentComplete", -1);
   std::string note = body.value("note", std::string{});
+
+  std::optional<JobStage> stage;
+  if (body.contains("stage"))
+  {
+    const json &stageValue = body.at("stage");
+    if (stageValue.is_string())
+    {
+      try
+      {
+        stage = stageValue.get<JobStage>();
+      }
+      catch (...)
+      {
+        stage.reset();
+      }
+    }
+    else if (stageValue.is_number_integer())
+    {
+      const int stageInt = stageValue.get<int>();
+      if (stageInt >= 0 && stageInt <= static_cast<int>(JobStage::DONE))
+        stage = static_cast<JobStage>(stageInt);
+    }
+  }
 
   if (mechanicId <= 0)
     co_return http_utils::make_error(http::status::bad_request,
                                      "Missing 'mechanicId'", ver, ka);
-  if (stageInt < 0 || stageInt > 5)
+  if (!stage.has_value())
     co_return http_utils::make_error(http::status::bad_request,
-                                     "Invalid 'stage' (0-5)", ver, ka);
+                                     "Invalid 'stage' (expected enum string or integer 0-5)", ver, ka);
   if (percentComplete < -1 || percentComplete > 100)
     co_return http_utils::make_error(http::status::bad_request,
                                      "Invalid 'percentComplete' (-1 to 100)", ver, ka);
-
-  auto stage = static_cast<JobStage>(stageInt);
+  const JobStage parsedStage = *stage;
 
   struct Result
   {
@@ -149,12 +170,12 @@ JobsHandler::updateStage(JobId id, const http::request<http::string_body> &req,
 
   auto res = co_await net::co_spawn(
       pool,
-      [&ctx, id, mechanicId, stage, percentComplete, &note]() -> net::awaitable<Result>
+      [&ctx, id, mechanicId, parsedStage, percentComplete, &note]() -> net::awaitable<Result>
       {
         Result r;
         try
         {
-          r.ok = ctx.mechanicService.updateJobStage(mechanicId, id, stage, percentComplete, note);
+          r.ok = ctx.mechanicService.updateJobStage(mechanicId, id, parsedStage, percentComplete, note);
         }
         catch (const std::exception &e)
         {

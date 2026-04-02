@@ -4,37 +4,91 @@
 #include <QNetworkReply>
 #include <QJsonDocument>
 
-namespace {
-QByteArray makeAppointmentStatusBody(const QString &appointmentId,
-                                     UserId customerId,
-                                     UserId mechanicId,
-                                     const QString &status)
+namespace
 {
-    QJsonObject body;
-    body["appointmentId"] = appointmentId.toLongLong();
-    body["customerId"] = static_cast<qint64>(customerId);
-    body["mechanicId"] = static_cast<qint64>(mechanicId);
-    body["status"] = status;
-    return QJsonDocument(body).toJson(QJsonDocument::Compact);
-}
-
-QByteArray makeRescheduleProposalBody(const QString &appointmentId,
-                                      UserId customerId,
-                                      UserId mechanicId,
-                                      const QString &scheduledAt,
-                                      const QString &note)
-{
-    QJsonObject body;
-    body["appointmentId"] = appointmentId.toLongLong();
-    body["customerId"] = static_cast<qint64>(customerId);
-    body["mechanicId"] = static_cast<qint64>(mechanicId);
-    body["status"] = QStringLiteral("RESCHEDULE_PROPOSED");
-    body["scheduledAt"] = scheduledAt;
-    if (!note.trimmed().isEmpty()) {
-        body["note"] = note;
+    QString jobStageToApiToken(JobStage stage)
+    {
+        switch (stage)
+        {
+        case JobStage::RECEIVED:
+            return QStringLiteral("RECEIVED");
+        case JobStage::DIAGNOSTICS:
+            return QStringLiteral("DIAGNOSTICS");
+        case JobStage::PARTS:
+            return QStringLiteral("PARTS");
+        case JobStage::REPAIR:
+            return QStringLiteral("REPAIR");
+        case JobStage::QA:
+            return QStringLiteral("QA");
+        case JobStage::DONE:
+            return QStringLiteral("DONE");
+        }
+        return QStringLiteral("RECEIVED");
     }
-    return QJsonDocument(body).toJson(QJsonDocument::Compact);
-}
+
+    QByteArray makeAppointmentStatusBody(const QString &appointmentId,
+                                         UserId customerId,
+                                         UserId mechanicId,
+                                         const QString &status)
+    {
+        QJsonObject body;
+        body["appointmentId"] = appointmentId.toLongLong();
+        body["customerId"] = static_cast<qint64>(customerId);
+        body["mechanicId"] = static_cast<qint64>(mechanicId);
+        body["status"] = status;
+        return QJsonDocument(body).toJson(QJsonDocument::Compact);
+    }
+
+    QByteArray makeRescheduleProposalBody(const QString &appointmentId,
+                                          UserId customerId,
+                                          UserId mechanicId,
+                                          const QString &scheduledAt,
+                                          const QString &note)
+    {
+        QJsonObject body;
+        body["appointmentId"] = appointmentId.toLongLong();
+        body["customerId"] = static_cast<qint64>(customerId);
+        body["mechanicId"] = static_cast<qint64>(mechanicId);
+        body["status"] = QStringLiteral("RESCHEDULE_PROPOSED");
+        body["scheduledAt"] = scheduledAt;
+        if (!note.trimmed().isEmpty())
+        {
+            body["note"] = note;
+        }
+        return QJsonDocument(body).toJson(QJsonDocument::Compact);
+    }
+
+    QByteArray makeJobStageUpdateBody(UserId mechanicId,
+                                      JobStage stage,
+                                      int percentComplete,
+                                      const QString &note)
+    {
+        QJsonObject body;
+        body["mechanicId"] = static_cast<qint64>(mechanicId);
+        body["stage"] = jobStageToApiToken(stage);
+        body["percentComplete"] = percentComplete;
+        if (!note.trimmed().isEmpty())
+        {
+            body["note"] = note;
+        }
+        return QJsonDocument(body).toJson(QJsonDocument::Compact);
+    }
+
+    QByteArray makeCompleteJobBody(UserId mechanicId, const QString &note)
+    {
+        QJsonObject body;
+        body["mechanicId"] = static_cast<qint64>(mechanicId);
+        body["note"] = note;
+        return QJsonDocument(body).toJson(QJsonDocument::Compact);
+    }
+
+    QByteArray makeAddNoteBody(UserId mechanicId, const QString &text)
+    {
+        QJsonObject body;
+        body["mechanicId"] = static_cast<qint64>(mechanicId);
+        body["text"] = text;
+        return QJsonDocument(body).toJson(QJsonDocument::Compact);
+    }
 } // namespace
 
 MechanicService::MechanicService(TorqueNetworkManager *network, QObject *parent)
@@ -82,13 +136,15 @@ void MechanicService::proposeAppointmentTime(const QString &appointmentId,
 void MechanicService::onLoadAppointmentsReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to load appointments.")));
         return;
     }
@@ -99,13 +155,15 @@ void MechanicService::onLoadAppointmentsReply()
 void MechanicService::onAcceptAppointmentReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to accept appointment.")));
         return;
     }
@@ -116,13 +174,15 @@ void MechanicService::onAcceptAppointmentReply()
 void MechanicService::onDeclineAppointmentReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to decline appointment.")));
         return;
     }
@@ -133,13 +193,15 @@ void MechanicService::onDeclineAppointmentReply()
 void MechanicService::onProposeAppointmentReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to propose a new appointment time.")));
         return;
     }
@@ -156,46 +218,52 @@ void MechanicService::loadJobs(UserId mechanicId)
     connect(reply, &QNetworkReply::finished, this, &MechanicService::onLoadJobsReply);
 }
 
-void MechanicService::loadJobDetail(int jobId)
+void MechanicService::loadJobDetail(JobId jobId)
 {
-    QNetworkReply *reply = m_network->get(QString("/jobs/%1").arg(jobId));
+    QNetworkReply *reply = m_network->get(QString("/jobs/%1").arg(static_cast<qint64>(jobId)));
     connect(reply, &QNetworkReply::finished, this, &MechanicService::onLoadJobDetailReply);
 }
 
-void MechanicService::updateJobStage(int jobId, const QJsonObject &body)
+void MechanicService::updateJobStage(JobId jobId,
+                                     UserId mechanicId,
+                                     JobStage stage,
+                                     int percentComplete,
+                                     const QString &note)
 {
-    QNetworkReply *reply = m_network->patch(
-        QString("/jobs/%1/stage").arg(jobId),
-        QJsonDocument(body).toJson(QJsonDocument::Compact));
+    QNetworkReply *reply = m_network->put(
+        QString("/jobs/%1/stage").arg(static_cast<qint64>(jobId)),
+        makeJobStageUpdateBody(mechanicId, stage, percentComplete, note));
     connect(reply, &QNetworkReply::finished, this, &MechanicService::onUpdateJobStageReply);
 }
 
-void MechanicService::completeJob(int jobId, const QJsonObject &body)
+void MechanicService::completeJob(JobId jobId, UserId mechanicId, const QString &note)
 {
     QNetworkReply *reply = m_network->post(
-        QString("/jobs/%1/complete").arg(jobId),
-        QJsonDocument(body).toJson(QJsonDocument::Compact));
+        QString("/jobs/%1/complete").arg(static_cast<qint64>(jobId)),
+        makeCompleteJobBody(mechanicId, note));
     connect(reply, &QNetworkReply::finished, this, &MechanicService::onCompleteJobReply);
 }
 
-void MechanicService::addNote(int jobId, const QJsonObject &body)
+void MechanicService::addNote(JobId jobId, UserId mechanicId, const QString &text)
 {
     QNetworkReply *reply = m_network->post(
-        QString("/jobs/%1/notes").arg(jobId),
-        QJsonDocument(body).toJson(QJsonDocument::Compact));
+        QString("/jobs/%1/notes").arg(static_cast<qint64>(jobId)),
+        makeAddNoteBody(mechanicId, text));
     connect(reply, &QNetworkReply::finished, this, &MechanicService::onAddNoteReply);
 }
 
 void MechanicService::onLoadJobsReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to load jobs.")));
         return;
     }
@@ -206,13 +274,15 @@ void MechanicService::onLoadJobsReply()
 void MechanicService::onLoadJobDetailReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to load job details.")));
         return;
     }
@@ -223,13 +293,15 @@ void MechanicService::onLoadJobDetailReply()
 void MechanicService::onUpdateJobStageReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to update stage.")));
         return;
     }
@@ -240,13 +312,15 @@ void MechanicService::onUpdateJobStageReply()
 void MechanicService::onCompleteJobReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to mark job complete.")));
         return;
     }
@@ -257,13 +331,15 @@ void MechanicService::onCompleteJobReply()
 void MechanicService::onAddNoteReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to add note.")));
         return;
     }

@@ -18,6 +18,49 @@
 #include <QJsonObject>
 #include <QJsonArray>
 
+#include <optional>
+
+namespace
+{
+    QString jobStageToApiToken(JobStage stage)
+    {
+        switch (stage)
+        {
+        case JobStage::RECEIVED:
+            return QStringLiteral("RECEIVED");
+        case JobStage::DIAGNOSTICS:
+            return QStringLiteral("DIAGNOSTICS");
+        case JobStage::PARTS:
+            return QStringLiteral("PARTS");
+        case JobStage::REPAIR:
+            return QStringLiteral("REPAIR");
+        case JobStage::QA:
+            return QStringLiteral("QA");
+        case JobStage::DONE:
+            return QStringLiteral("DONE");
+        }
+        return QStringLiteral("RECEIVED");
+    }
+
+    std::optional<JobStage> parseJobStage(const QString &value)
+    {
+        const QString normalized = value.trimmed().toUpper();
+        if (normalized == QStringLiteral("RECEIVED"))
+            return JobStage::RECEIVED;
+        if (normalized == QStringLiteral("DIAGNOSTICS"))
+            return JobStage::DIAGNOSTICS;
+        if (normalized == QStringLiteral("PARTS"))
+            return JobStage::PARTS;
+        if (normalized == QStringLiteral("REPAIR"))
+            return JobStage::REPAIR;
+        if (normalized == QStringLiteral("QA"))
+            return JobStage::QA;
+        if (normalized == QStringLiteral("DONE"))
+            return JobStage::DONE;
+        return std::nullopt;
+    }
+}
+
 JobDetailPage::JobDetailPage(MechanicService *service, QWidget *parent)
     : QWidget(parent), m_service(service)
 {
@@ -25,27 +68,27 @@ JobDetailPage::JobDetailPage(MechanicService *service, QWidget *parent)
 
     connect(m_service, &MechanicService::jobLoaded,
             this, &JobDetailPage::onJobLoaded);
-    connect(m_service, &MechanicService::stageUpdated, this, [this]() {
+    connect(m_service, &MechanicService::stageUpdated, this, [this]()
+            {
         m_statusLabel->setText(tr("Stage updated."));
         m_statusLabel->setVisible(true);
         setActionsEnabled(true);
-        loadJob(m_jobId);
-    });
-    connect(m_service, &MechanicService::jobCompleted, this, [this]() {
+        loadJob(m_jobId); });
+    connect(m_service, &MechanicService::jobCompleted, this, [this]()
+            {
         m_statusLabel->setText(tr("Job marked as complete."));
         m_statusLabel->setVisible(true);
         setActionsEnabled(true);
-        loadJob(m_jobId);
-    });
-    connect(m_service, &MechanicService::noteAdded, this, [this]() {
+        loadJob(m_jobId); });
+    connect(m_service, &MechanicService::noteAdded, this, [this]()
+            {
         setActionsEnabled(true);
-        loadJob(m_jobId);
-    });
-    connect(m_service, &MechanicService::errorOccurred, this, [this](const QString &msg) {
+        loadJob(m_jobId); });
+    connect(m_service, &MechanicService::errorOccurred, this, [this](const QString &msg)
+            {
         setActionsEnabled(true);
         m_errorLabel->setText(msg);
-        m_errorLabel->setVisible(true);
-    });
+        m_errorLabel->setVisible(true); });
 }
 
 JobDetailPage::~JobDetailPage() = default;
@@ -109,15 +152,15 @@ void JobDetailPage::buildUI()
     auto *infoForm = new QFormLayout();
     infoForm->setSpacing(8);
     m_customerLabel = new QLabel(tr("Loading..."), body);
-    m_vehicleLabel  = new QLabel(tr("Loading..."), body);
-    m_stageLabel    = new QLabel(tr("Loading..."), body);
+    m_vehicleLabel = new QLabel(tr("Loading..."), body);
+    m_stageLabel = new QLabel(tr("Loading..."), body);
     m_progressLabel = new QLabel(tr("Loading..."), body);
-    m_startedLabel  = new QLabel(tr("Loading..."), body);
-    infoForm->addRow(tr("Customer"),  m_customerLabel);
-    infoForm->addRow(tr("Vehicle"),   m_vehicleLabel);
-    infoForm->addRow(tr("Stage"),     m_stageLabel);
-    infoForm->addRow(tr("Progress"),  m_progressLabel);
-    infoForm->addRow(tr("Started"),   m_startedLabel);
+    m_startedLabel = new QLabel(tr("Loading..."), body);
+    infoForm->addRow(tr("Customer"), m_customerLabel);
+    infoForm->addRow(tr("Vehicle"), m_vehicleLabel);
+    infoForm->addRow(tr("Stage"), m_stageLabel);
+    infoForm->addRow(tr("Progress"), m_progressLabel);
+    infoForm->addRow(tr("Started"), m_startedLabel);
     bodyLayout->addLayout(infoForm);
 
     // ── Notes log ─────────────────────────────────────────────────────────
@@ -153,11 +196,11 @@ void JobDetailPage::buildUI()
 
     auto *stageRow = new QHBoxLayout();
     m_stageCombo = new QComboBox(body);
-    m_stageCombo->addItem(tr("Diagnostics"), "DIAGNOSTICS");
-    m_stageCombo->addItem(tr("Parts"),       "PARTS");
-    m_stageCombo->addItem(tr("Repair"),      "REPAIR");
-    m_stageCombo->addItem(tr("QA"),          "QA");
-    m_stageCombo->addItem(tr("Done"),        "DONE");
+    m_stageCombo->addItem(tr("Diagnostics"), static_cast<int>(JobStage::DIAGNOSTICS));
+    m_stageCombo->addItem(tr("Parts"), static_cast<int>(JobStage::PARTS));
+    m_stageCombo->addItem(tr("Repair"), static_cast<int>(JobStage::REPAIR));
+    m_stageCombo->addItem(tr("QA"), static_cast<int>(JobStage::QA));
+    m_stageCombo->addItem(tr("Done"), static_cast<int>(JobStage::DONE));
     m_updateStageButton = new QPushButton(tr("Update Stage"), body);
     stageRow->addWidget(m_stageCombo, 1);
     stageRow->addWidget(m_updateStageButton);
@@ -172,10 +215,10 @@ void JobDetailPage::buildUI()
     bodyLayout->addStretch();
 
     // ── Connections ───────────────────────────────────────────────────────
-    connect(m_backButton,        &QPushButton::clicked, this, &JobDetailPage::backRequested);
+    connect(m_backButton, &QPushButton::clicked, this, &JobDetailPage::backRequested);
     connect(m_updateStageButton, &QPushButton::clicked, this, &JobDetailPage::onUpdateStageClicked);
-    connect(m_completeButton,    &QPushButton::clicked, this, &JobDetailPage::onMarkCompleteClicked);
-    connect(m_addNoteButton,     &QPushButton::clicked, this, &JobDetailPage::onAddNoteClicked);
+    connect(m_completeButton, &QPushButton::clicked, this, &JobDetailPage::onMarkCompleteClicked);
+    connect(m_addNoteButton, &QPushButton::clicked, this, &JobDetailPage::onAddNoteClicked);
     connect(m_noteInput, &QLineEdit::returnPressed, this, &JobDetailPage::onAddNoteClicked);
 }
 
@@ -199,76 +242,91 @@ void JobDetailPage::onJobLoaded(const QJsonObject &j)
 {
     m_customerLabel->setText(j["customerName"].toString(tr("N/A")));
     m_vehicleLabel->setText(j["vehicleDescription"].toString(tr("N/A")));
-    m_stageLabel->setText(j["currentStage"].toString(tr("N/A")));
+    const QString currentStageText = j["currentStage"].toString();
+    m_stageLabel->setText(currentStageText.isEmpty() ? tr("N/A") : currentStageText);
     m_progressLabel->setText(QString("%1%").arg(j["percentComplete"].toInt()));
     m_startedLabel->setText(j["startedAt"].toString(tr("N/A")));
 
     // Select matching stage in combo
-    const QString currentStage = j["currentStage"].toString();
-    for (int i = 0; i < m_stageCombo->count(); ++i) {
-        if (m_stageCombo->itemData(i).toString() == currentStage) {
-            m_stageCombo->setCurrentIndex(i);
-            break;
+    const std::optional<JobStage> currentStage = parseJobStage(currentStageText);
+    if (currentStage.has_value())
+    {
+        const int stageValue = static_cast<int>(*currentStage);
+        for (int i = 0; i < m_stageCombo->count(); ++i)
+        {
+            if (m_stageCombo->itemData(i).toInt() == stageValue)
+            {
+                m_stageCombo->setCurrentIndex(i);
+                break;
+            }
         }
     }
 
     // Populate notes
     m_notesList->clear();
     const QJsonArray notes = j["notes"].toArray();
-    for (const QJsonValue &val : notes) {
+    for (const QJsonValue &val : notes)
+    {
         const QJsonObject n = val.toObject();
         const QString text = QString("[%1] %2: %3")
-            .arg(n["createdAt"].toString())
-            .arg(n["type"].toString())
-            .arg(n["text"].toString());
+                                 .arg(n["createdAt"].toString())
+                                 .arg(n["type"].toString())
+                                 .arg(n["text"].toString());
         m_notesList->addItem(text);
     }
 
     // Hide complete button if already done
-    const bool isDone = (currentStage.toUpper() == "DONE");
+    const bool isDone = currentStage.has_value() && *currentStage == JobStage::DONE;
     m_completeButton->setVisible(!isDone);
     m_updateStageButton->setVisible(!isDone);
 }
 
 void JobDetailPage::onUpdateStageClicked()
 {
-    if (m_jobId <= 0 || m_mechanicId <= 0) return;
+    if (m_jobId <= 0 || m_mechanicId <= 0)
+        return;
 
-    const QString stage = m_stageCombo->currentData().toString();
+    bool ok = false;
+    const int stageValue = m_stageCombo->currentData().toInt(&ok);
+    if (!ok)
+    {
+        m_errorLabel->setText(tr("Unable to determine selected stage."));
+        m_errorLabel->setVisible(true);
+        return;
+    }
 
-    QJsonObject body;
-    body["stage"]            = stage;
-    body["percentCompleted"] = 50; // default midpoint; could add a spinbox
-    body["note"]             = QString("Stage updated to %1").arg(stage);
+    const JobStage stage = static_cast<JobStage>(stageValue);
+    const QString stageToken = jobStageToApiToken(stage);
 
     setActionsEnabled(false);
 
-    m_service->updateJobStage(m_jobId, body);
+    m_service->updateJobStage(
+        m_jobId,
+        m_mechanicId,
+        stage,
+        50,
+        QString("Stage updated to %1").arg(stageToken));
 }
 
 void JobDetailPage::onMarkCompleteClicked()
 {
-    if (m_jobId <= 0 || m_mechanicId <= 0) return;
-
-    QJsonObject body;
-    body["note"] = tr("Job marked complete.");
+    if (m_jobId <= 0 || m_mechanicId <= 0)
+        return;
 
     setActionsEnabled(false);
 
-    m_service->completeJob(m_jobId, body);
+    m_service->completeJob(m_jobId, m_mechanicId, tr("Job marked complete."));
 }
 
 void JobDetailPage::onAddNoteClicked()
 {
     const QString text = m_noteInput->text().trimmed();
-    if (text.isEmpty() || m_jobId <= 0) return;
-
-    QJsonObject body;
-    body["text"] = text;
+    if (text.isEmpty() || m_jobId <= 0 || m_mechanicId <= 0)
+        return;
 
     setActionsEnabled(false);
 
-    m_service->addNote(m_jobId, body);
+    m_service->addNote(m_jobId, m_mechanicId, text);
     m_noteInput->clear();
 }
 

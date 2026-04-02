@@ -776,6 +776,41 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 		}
 
 		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
+			targetStatus == AppointmentStatus::RESCHEDULE_PROPOSED)
+		{
+			if (!scheduledAt.has_value() || scheduledAt->empty())
+			{
+				throw std::invalid_argument("applyAppointmentTransition: scheduledAt is required");
+			}
+
+			db->beginTransaction();
+			try
+			{
+				const bool updatedTime = db->updateAppointmentScheduledAt(appointmentId, *scheduledAt);
+				if (!updatedTime)
+				{
+					db->rollback();
+					return false;
+				}
+
+				const bool updatedStatus = db->updateAppointmentStatus(appointmentId, AppointmentStatus::RESCHEDULE_PROPOSED);
+				if (!updatedStatus)
+				{
+					db->rollback();
+					return false;
+				}
+
+				db->commit();
+				return true;
+			}
+			catch (...)
+			{
+				db->rollback();
+				throw;
+			}
+		}
+
+		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
 			targetStatus == AppointmentStatus::CANCELLED)
 		{
 			if (cancellationReason.has_value() && !cancellationReason->empty())
@@ -788,13 +823,15 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 		throw std::invalid_argument("applyAppointmentTransition: illegal customer transition");
 	}
 
-	if (currentStatus == AppointmentStatus::REQUESTED &&
+	if ((currentStatus == AppointmentStatus::REQUESTED || currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
 		targetStatus == AppointmentStatus::SCHEDULED)
 	{
 		return db->updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
 	}
 
-	if ((currentStatus == AppointmentStatus::REQUESTED || currentStatus == AppointmentStatus::SCHEDULED) &&
+	if ((currentStatus == AppointmentStatus::REQUESTED ||
+		 currentStatus == AppointmentStatus::SCHEDULED ||
+		 currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
 		targetStatus == AppointmentStatus::CANCELLED)
 	{
 		if (cancellationReason.has_value() && !cancellationReason->empty())
@@ -804,7 +841,9 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 		return db->updateAppointmentStatus(appointmentId, AppointmentStatus::CANCELLED);
 	}
 
-	if ((currentStatus == AppointmentStatus::REQUESTED || currentStatus == AppointmentStatus::SCHEDULED) &&
+	if ((currentStatus == AppointmentStatus::REQUESTED ||
+		 currentStatus == AppointmentStatus::SCHEDULED ||
+		 currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
 		targetStatus == AppointmentStatus::RESCHEDULE_PROPOSED)
 	{
 		if (!scheduledAt.has_value() || scheduledAt->empty())

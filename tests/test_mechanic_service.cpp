@@ -845,6 +845,44 @@ TEST_F(MechanicServiceTests, ListOpenJobs_CompletedExcluded)
   }
 }
 
+/// @brief Verify that listOpenJobs only returns jobs for the requested mechanic.
+TEST_F(MechanicServiceTests, ListOpenJobs_FilteredByMechanic)
+{
+  DatabaseManager db;
+  MechanicService svc(db);
+
+  auto cid1 = createTestCustomer(db, "MJC1", "mjc1@test.com");
+  auto mid1 = createTestMechanicWithProfile(db, svc, "MJM1", "mjm1@test.com");
+  auto vid1 = createTestVehicle(db, cid1);
+  auto fid1 = createTestSymptomForm(db, cid1, vid1);
+  auto appt1 = createConfirmedAppointment(db, cid1, mid1, vid1, fid1);
+  auto job1 = svc.startJobFromAppointment(mid1, appt1);
+
+  auto cid2 = createTestCustomer(db, "MJC2", "mjc2@test.com");
+  auto mid2 = createTestMechanicWithProfile(db, svc, "MJM2", "mjm2@test.com");
+  VehicleRecord v2;
+  v2.ownerUserId = cid2;
+  v2.vin = "TESTVIN002";
+  v2.make = "Honda";
+  v2.model = "Accord";
+  v2.year = 2021;
+  v2.mileage = 22000;
+  auto vid2 = db.createVehicle(cid2, v2);
+  auto fid2 = createTestSymptomForm(db, cid2, vid2);
+  auto appt2 = createConfirmedAppointment(db, cid2, mid2, vid2, fid2);
+  auto job2 = svc.startJobFromAppointment(mid2, appt2);
+
+  auto jobsForMid1 = svc.listOpenJobs(mid1);
+  ASSERT_EQ(jobsForMid1.size(), 1u);
+  EXPECT_EQ(jobsForMid1[0].jobId, job1);
+  EXPECT_EQ(jobsForMid1[0].mechanicId, mid1);
+
+  auto jobsForMid2 = svc.listOpenJobs(mid2);
+  ASSERT_EQ(jobsForMid2.size(), 1u);
+  EXPECT_EQ(jobsForMid2[0].jobId, job2);
+  EXPECT_EQ(jobsForMid2[0].mechanicId, mid2);
+}
+
 /// @}
 
 // =====================================================================
@@ -867,6 +905,25 @@ TEST_F(MechanicServiceTests, ListIncomingRequests_HappyPath)
   auto requests = svc.listIncomingRequests(mid);
   EXPECT_EQ(requests.size(), 1u);
   EXPECT_EQ(requests[0].status, AppointmentStatus::REQUESTED);
+}
+
+/// @brief Verify that RESCHEDULE_PROPOSED appointments are included for mechanic review.
+TEST_F(MechanicServiceTests, ListIncomingRequests_RescheduleProposedIncluded)
+{
+  DatabaseManager db;
+  MechanicService svc(db);
+
+  auto cid = createTestCustomer(db, "IR_RP_C", "irrpc@test.com");
+  auto mid = createTestMechanicWithProfile(db, svc, "IR_RP_M", "irrpm@test.com");
+  auto vid = createTestVehicle(db, cid);
+  auto fid = createTestSymptomForm(db, cid, vid);
+  auto apptId = createTestAppointment(db, cid, mid, vid, fid);
+
+  ASSERT_TRUE(db.updateAppointmentStatus(apptId, AppointmentStatus::RESCHEDULE_PROPOSED));
+
+  auto requests = svc.listIncomingRequests(mid);
+  ASSERT_EQ(requests.size(), 1u);
+  EXPECT_EQ(requests[0].status, AppointmentStatus::RESCHEDULE_PROPOSED);
 }
 
 /// @brief Verify that listIncomingRequests returns empty when no requests exist.

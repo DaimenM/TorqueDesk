@@ -18,11 +18,18 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QTimer>
+#include <QShowEvent>
+#include <QHideEvent>
 
 MyAppointmentsPage::MyAppointmentsPage(MechanicService *service, QWidget *parent)
     : QWidget(parent), m_service(service)
 {
     buildUI();
+
+    m_pollTimer = new QTimer(this);
+    m_pollTimer->setInterval(7000);
+    connect(m_pollTimer, &QTimer::timeout, this, &MyAppointmentsPage::onPollTimeout);
 
     if (!m_service) {
         return;
@@ -37,6 +44,8 @@ MyAppointmentsPage::MyAppointmentsPage(MechanicService *service, QWidget *parent
     connect(m_service, &MechanicService::appointmentRescheduleProposed,
             this, &MyAppointmentsPage::onAppointmentRescheduleProposed);
     connect(m_service, &MechanicService::errorOccurred, this, [this](const QString &msg) {
+        m_requestInFlight = false;
+        m_actionInFlight = false;
         m_acceptButton->setEnabled(true);
         m_declineButton->setEnabled(true);
         m_proposeButton->setEnabled(true);
@@ -198,16 +207,23 @@ void MyAppointmentsPage::buildUI()
 
 void MyAppointmentsPage::loadAppointments()
 {
-    if (!m_service || m_mechanicId <= 0) return;
-    m_list->clear();
+    if (!m_service || m_mechanicId <= 0 || m_requestInFlight) return;
+    m_requestInFlight = true;
     m_emptyLabel->setVisible(false);
-    m_errorLabel->setVisible(false);
+    if (!m_actionInFlight) {
+        m_errorLabel->setVisible(false);
+    }
 
     m_service->loadAppointments(m_mechanicId);
 }
 
 void MyAppointmentsPage::onAppointmentsLoaded(const QJsonArray &appts)
 {
+    m_requestInFlight = false;
+    if (m_actionInFlight) {
+        return;
+    }
+
     m_list->clear();
 
     if (appts.isEmpty()) {
@@ -225,9 +241,10 @@ void MyAppointmentsPage::onAppointmentsLoaded(const QJsonArray &appts)
         const QString symptoms    = a["symptoms"].toString();
         const QString scheduledAt = a["scheduledAt"].toString();
         const QString statusStr   = a["status"].toString();
+        const QString normalizedStatus = statusStr.trimmed().toUpper();
 
         auto *item = new QListWidgetItem(m_list);
-        item->setText(QString("%1  |  %2  |  %3").arg(customer, vehicle, scheduledAt));
+        item->setText(QString("%1  |  %2  |  %3  |  %4").arg(customer, vehicle, scheduledAt, statusStr));
         item->setData(Qt::UserRole + 0, id);
         item->setData(Qt::UserRole + 1, customer);
         item->setData(Qt::UserRole + 2, vehicle);
@@ -236,6 +253,9 @@ void MyAppointmentsPage::onAppointmentsLoaded(const QJsonArray &appts)
         item->setData(Qt::UserRole + 5, statusStr);
         item->setData(Qt::UserRole + 6, static_cast<qint64>(customerId));
         item->setData(Qt::UserRole + 7, static_cast<qint64>(mechanicId));
+        if (normalizedStatus == QStringLiteral("RESCHEDULE_PROPOSED")) {
+            item->setForeground(QColor("#0d47a1"));
+        }
         m_list->addItem(item);
     }
 }
@@ -276,10 +296,13 @@ void MyAppointmentsPage::showDetail(const QString &appointmentId,
     m_proposedTimeInput->setText(scheduledAt);
     m_proposalNoteInput->clear();
 
-    const bool canAcceptDecline = (m_selectedStatus == "REQUESTED");
-    const bool canPropose = (m_selectedStatus == "REQUESTED" || m_selectedStatus == "SCHEDULED");
-    m_acceptButton->setVisible(canAcceptDecline);
-    m_declineButton->setVisible(canAcceptDecline);
+    const bool canAccept = (m_selectedStatus == "REQUESTED" || m_selectedStatus == "RESCHEDULE_PROPOSED");
+    const bool canDecline = (m_selectedStatus == "REQUESTED" || m_selectedStatus == "SCHEDULED" || m_selectedStatus == "RESCHEDULE_PROPOSED");
+    const bool canPropose = (m_selectedStatus == "REQUESTED" || m_selectedStatus == "SCHEDULED" || m_selectedStatus == "RESCHEDULE_PROPOSED");
+    m_acceptButton->setVisible(canAccept);
+    m_declineButton->setVisible(canDecline);
+    m_acceptButton->setEnabled(canAccept);
+    m_declineButton->setEnabled(canDecline);
     m_proposalTitle->setVisible(canPropose);
     m_proposeButton->setVisible(canPropose);
     m_proposedTimeInput->setVisible(canPropose);
@@ -291,8 +314,10 @@ void MyAppointmentsPage::showDetail(const QString &appointmentId,
 void MyAppointmentsPage::onAcceptClicked()
 {
     if (!m_service || m_selectedAppointmentId.isEmpty() || m_selectedCustomerId <= 0 || m_selectedMechanicId <= 0) return;
+    m_actionInFlight = true;
     m_acceptButton->setEnabled(false);
     m_declineButton->setEnabled(false);
+    m_proposeButton->setEnabled(false);
     m_errorLabel->setVisible(false);
 
     m_service->acceptAppointment(m_selectedAppointmentId, m_selectedCustomerId, m_selectedMechanicId);
@@ -301,8 +326,10 @@ void MyAppointmentsPage::onAcceptClicked()
 void MyAppointmentsPage::onDeclineClicked()
 {
     if (!m_service || m_selectedAppointmentId.isEmpty() || m_selectedCustomerId <= 0 || m_selectedMechanicId <= 0) return;
+    m_actionInFlight = true;
     m_acceptButton->setEnabled(false);
     m_declineButton->setEnabled(false);
+    m_proposeButton->setEnabled(false);
     m_errorLabel->setVisible(false);
 
     m_service->declineAppointment(m_selectedAppointmentId, m_selectedCustomerId, m_selectedMechanicId);
@@ -319,6 +346,7 @@ void MyAppointmentsPage::onProposeClicked()
         return;
     }
 
+    m_actionInFlight = true;
     m_acceptButton->setEnabled(false);
     m_declineButton->setEnabled(false);
     m_proposeButton->setEnabled(false);
@@ -334,6 +362,7 @@ void MyAppointmentsPage::onProposeClicked()
 
 void MyAppointmentsPage::onAppointmentAccepted()
 {
+    m_actionInFlight = false;
     m_acceptButton->setEnabled(true);
     m_declineButton->setEnabled(true);
     m_proposeButton->setEnabled(true);
@@ -344,6 +373,7 @@ void MyAppointmentsPage::onAppointmentAccepted()
 
 void MyAppointmentsPage::onAppointmentDeclined()
 {
+    m_actionInFlight = false;
     m_acceptButton->setEnabled(true);
     m_declineButton->setEnabled(true);
     m_proposeButton->setEnabled(true);
@@ -354,10 +384,35 @@ void MyAppointmentsPage::onAppointmentDeclined()
 
 void MyAppointmentsPage::onAppointmentRescheduleProposed()
 {
+    m_actionInFlight = false;
     m_acceptButton->setEnabled(true);
     m_declineButton->setEnabled(true);
     m_proposeButton->setEnabled(true);
 
     showList();
     loadAppointments();
+}
+
+void MyAppointmentsPage::onPollTimeout()
+{
+    if (m_stack->currentIndex() != 0) {
+        return;
+    }
+    loadAppointments();
+}
+
+void MyAppointmentsPage::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    if (m_pollTimer && !m_pollTimer->isActive()) {
+        m_pollTimer->start();
+    }
+}
+
+void MyAppointmentsPage::hideEvent(QHideEvent *event)
+{
+    if (m_pollTimer && m_pollTimer->isActive()) {
+        m_pollTimer->stop();
+    }
+    QWidget::hideEvent(event);
 }

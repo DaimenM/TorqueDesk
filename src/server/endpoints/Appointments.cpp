@@ -325,13 +325,93 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
     co_return http_utils::make_error(http::status::bad_request,
                                      "Could not update appointment status", ver, ka);
 
+    if (statusUpdate == AppointmentStatus::SCHEDULED &&
+      (actor.role == UserRole::CUSTOMER || actor.role == UserRole::MECHANIC) &&
+      res.appointment.has_value())
+  {
+    struct StartJobResult
+    {
+      bool ok{false};
+      bool alreadyExists{false};
+      std::string error;
+    };
+
+    const UserId customerId = res.appointment->customerId;
+    const UserId mechanicId = res.appointment->mechanicId;
+    auto startJobRes = co_await net::co_spawn(
+        pool,
+        [&ctx, id, mechanicId]() -> net::awaitable<StartJobResult>
+        {
+          StartJobResult r;
+          try
+          {
+            ctx.mechanicService.startJobFromAppointment(mechanicId, id);
+            r.ok = true;
+          }
+          catch (const std::exception &e)
+          {
+            r.error = e.what();
+            if (r.error.find("UNIQUE constraint failed") != std::string::npos &&
+                r.error.find("jobs.appointmentId") != std::string::npos)
+            {
+              r.alreadyExists = true;
+              r.ok = true;
+            }
+          }
+          co_return r;
+        },
+        net::use_awaitable);
+
+    if (!startJobRes.ok)
+    {
+      std::cerr << "Warning: appointment accepted but job could not be started: "
+                << startJobRes.error << std::endl;
+    }
+
+    struct MessageResult
+    {
+      std::string error;
+    };
+
+    const std::string acceptedAt = res.appointment->scheduledAt;
+    const UserId recipientId = (actor.role == UserRole::MECHANIC) ? customerId : mechanicId;
+    auto acceptedMessageRes = co_await net::co_spawn(
+        pool,
+        [&ctx, actor, recipientId, acceptedAt, startJobRes]() -> net::awaitable<MessageResult>
+        {
+          MessageResult r;
+          try
+          {
+            std::string message = "Appointment time accepted";
+            if (!acceptedAt.empty())
+              message += " at " + acceptedAt;
+            if (startJobRes.ok && !startJobRes.alreadyExists)
+              message += ". Job started";
+            else if (startJobRes.alreadyExists)
+              message += ". Job already existed";
+            message += ".";
+            ctx.chatService.startConversation(actor.userId, recipientId, message);
+          }
+          catch (const std::exception &e)
+          {
+            r.error = e.what();
+          }
+          co_return r;
+        },
+        net::use_awaitable);
+
+    if (!acceptedMessageRes.error.empty())
+      std::cerr << "Warning: failed to send acceptance notification: " << acceptedMessageRes.error << std::endl;
+  }
+
   if (statusUpdate == AppointmentStatus::RESCHEDULE_PROPOSED &&
-      actor.role == UserRole::MECHANIC &&
       note.has_value() &&
       !note->empty() &&
       res.appointment.has_value())
   {
     const UserId customerId = res.appointment->customerId;
+    const UserId mechanicId = res.appointment->mechanicId;
+    const UserId recipientId = (actor.role == UserRole::MECHANIC) ? customerId : mechanicId;
     std::string message = "Proposed new appointment time";
     if (scheduledAt.has_value() && !scheduledAt->empty())
       message += " at " + *scheduledAt;
@@ -344,12 +424,12 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
 
     auto messageRes = co_await net::co_spawn(
         pool,
-        [&ctx, actor, customerId, message]() -> net::awaitable<MessageResult>
+        [&ctx, actor, recipientId, message]() -> net::awaitable<MessageResult>
         {
           MessageResult r;
           try
           {
-            ctx.chatService.startConversation(actor.userId, customerId, message);
+            ctx.chatService.startConversation(actor.userId, recipientId, message);
           }
           catch (const std::exception &e)
           {

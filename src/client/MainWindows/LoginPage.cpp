@@ -57,43 +57,45 @@ LoginPage::LoginPage(QWidget *parent)
     backButton = new QPushButton(tr("Back"), this);
 
     auto *buttonsLayout = new QHBoxLayout();
-    buttonsLayout->addWidget(loginButton);
+    buttonsLayout->addWidget(backButton);
     buttonsLayout->addStretch();
     buttonsLayout->addWidget(forgotPasswordButton);
     buttonsLayout->addStretch();
-    buttonsLayout->addWidget(backButton);
+    buttonsLayout->addWidget(loginButton);
 
     mainLayout->addLayout(buttonsLayout);
 
     // Connections
-    connect(loginButton, &QPushButton::clicked, this, [this]() {
-        emit loginSubmitted(email->text(), password->text());
-    });
+    connect(loginButton, &QPushButton::clicked, this, [this]()
+            { emit loginSubmitted(email->text(), password->text()); });
 
-    connect(forgotPasswordButton, &QPushButton::clicked, this, [this]() {
-        emit passwordResetRequested();
-    });
+    connect(forgotPasswordButton, &QPushButton::clicked, this, [this]()
+            { emit passwordResetRequested(); });
 
-    connect(backButton, &QPushButton::clicked, this, [this]() {
+    connect(backButton, &QPushButton::clicked, this, [this]()
+            {
         clearForm();
-        emit backRequested();
-    });
+        emit backRequested(); });
 }
 
 LoginPage::~LoginPage() = default;
 
 void LoginPage::showErrorMessages(const QString &message)
 {
-    if (message.isEmpty()) {
+    if (message.isEmpty())
+    {
         error->clear();
         error->setVisible(false);
-    } else {
+    }
+    else
+    {
         error->setText(message);
         error->setVisible(true);
     }
 }
 
-void LoginPage::clearForm(){
-    email -> clear();
-    password -> clear();
+void LoginPage::clearForm()
+{
+    email->clear();
+    password->clear();
 }

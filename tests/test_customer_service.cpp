@@ -1042,6 +1042,89 @@ TEST_F(CustomerServiceTests, UpdateAppointmentStatus_InvalidId)
     EXPECT_EQ(dto.status, AppointmentStatus::SCHEDULED);
   }
 
+  /// @brief Verify that customer can counter-propose a new time while a proposal is pending.
+  TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerCounterProposesReschedule)
+  {
+    DatabaseManager db;
+    RatingEngine r(db, 30);
+    ProfitabilityEngine p(db, 100, 0.13);
+    TestCustomerValidator v;
+    CustomerService svc(&db, r, p, v);
+
+    auto cid = createTestCustomer(db, "CC", "cc@test.com");
+    auto mid = createTestMechanic(db, "CM", "cm@test.com");
+    auto vid = createTestVehicle(svc, cid);
+    auto fid = createTestSymptomForm(svc, cid, vid);
+
+    AppointmentCreate ac;
+    ac.customerId = cid;
+    ac.mechanicId = mid;
+    ac.vehicleId = vid;
+    ac.formId = fid;
+    ac.scheduledAt = "2026-07-01T09:00:00Z";
+    ac.note = "N";
+    auto aid = svc.requestAppointment(ac);
+
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC, AppointmentStatus::SCHEDULED));
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC,
+      AppointmentStatus::RESCHEDULE_PROPOSED,
+      std::string("2026-07-04T15:00:00Z")));
+
+    const std::string customerProposal = "2026-07-05T11:30:00Z";
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, cid, UserRole::CUSTOMER,
+      AppointmentStatus::RESCHEDULE_PROPOSED,
+      customerProposal));
+
+    auto dto = svc.getAppointment(aid);
+    EXPECT_EQ(dto.status, AppointmentStatus::RESCHEDULE_PROPOSED);
+    EXPECT_EQ(dto.scheduledAt, customerProposal);
+  }
+
+  /// @brief Verify that mechanic can accept a customer counter-proposal.
+  TEST_F(CustomerServiceTests, ApplyAppointmentTransition_MechanicAcceptsCustomerCounterProposal)
+  {
+    DatabaseManager db;
+    RatingEngine r(db, 30);
+    ProfitabilityEngine p(db, 100, 0.13);
+    TestCustomerValidator v;
+    CustomerService svc(&db, r, p, v);
+
+    auto cid = createTestCustomer(db, "MC", "mc@test.com");
+    auto mid = createTestMechanic(db, "MM", "mm@test.com");
+    auto vid = createTestVehicle(svc, cid);
+    auto fid = createTestSymptomForm(svc, cid, vid);
+
+    AppointmentCreate ac;
+    ac.customerId = cid;
+    ac.mechanicId = mid;
+    ac.vehicleId = vid;
+    ac.formId = fid;
+    ac.scheduledAt = "2026-07-01T09:00:00Z";
+    ac.note = "N";
+    auto aid = svc.requestAppointment(ac);
+
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC, AppointmentStatus::SCHEDULED));
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC,
+      AppointmentStatus::RESCHEDULE_PROPOSED,
+      std::string("2026-07-04T15:00:00Z")));
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, cid, UserRole::CUSTOMER,
+      AppointmentStatus::RESCHEDULE_PROPOSED,
+      std::string("2026-07-05T11:30:00Z")));
+
+    ASSERT_TRUE(svc.applyAppointmentTransition(
+      aid, mid, UserRole::MECHANIC,
+      AppointmentStatus::SCHEDULED));
+
+    auto dto = svc.getAppointment(aid);
+    EXPECT_EQ(dto.status, AppointmentStatus::SCHEDULED);
+  }
+
   /// @brief Verify that customer cannot accept unless a proposal is pending.
   TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerAcceptIllegalState)
   {
@@ -1111,7 +1194,91 @@ TEST_F(CustomerServiceTests, UpdateAppointmentStatus_InvalidId)
 /// @}
 
 // =====================================================================
-/// @name 5. Review Tests
+/// @name 5. Job Listing Tests
+/// @{
+// =====================================================================
+
+/// @brief Verify that listJobs returns jobs linked to the customer.
+TEST_F(CustomerServiceTests, ListJobs_HappyPath)
+{
+  DatabaseManager db;
+  RatingEngine r(db, 30);
+  ProfitabilityEngine p(db, 100, 0.13);
+  TestCustomerValidator v;
+  CustomerService svc(&db, r, p, v);
+
+  auto cid = createTestCustomer(db, "JC", "jc@test.com");
+  auto mid = createTestMechanic(db, "JM", "jm@test.com");
+  auto vid = createTestVehicle(svc, cid);
+  auto fid = createTestSymptomForm(svc, cid, vid);
+  auto [apptId, jobId] = createTestAppointmentAndJob(db, svc, cid, mid, vid, fid);
+  (void)apptId;
+
+  auto jobs = svc.listJobs(cid);
+  ASSERT_EQ(jobs.size(), 1u);
+  EXPECT_EQ(jobs[0].jobId, jobId);
+  EXPECT_EQ(jobs[0].customerId, cid);
+  EXPECT_EQ(jobs[0].mechanicId, mid);
+}
+
+/// @brief Verify that listJobs returns empty when customer has no jobs.
+TEST_F(CustomerServiceTests, ListJobs_Empty)
+{
+  DatabaseManager db;
+  RatingEngine r(db, 30);
+  ProfitabilityEngine p(db, 100, 0.13);
+  TestCustomerValidator v;
+  CustomerService svc(&db, r, p, v);
+
+  auto cid = createTestCustomer(db, "JCE", "jce@test.com");
+  auto jobs = svc.listJobs(cid);
+  EXPECT_TRUE(jobs.empty());
+}
+
+/// @brief Verify that listJobs only returns jobs owned by the requested customer.
+TEST_F(CustomerServiceTests, ListJobs_FilteredByCustomer)
+{
+  DatabaseManager db;
+  RatingEngine r(db, 30);
+  ProfitabilityEngine p(db, 100, 0.13);
+  TestCustomerValidator v;
+  CustomerService svc(&db, r, p, v);
+
+  auto cid1 = createTestCustomer(db, "J1", "j1@test.com");
+  auto cid2 = createTestCustomer(db, "J2", "j2@test.com");
+  auto mid = createTestMechanic(db, "JM2", "jm2@test.com");
+
+  auto v1 = createTestVehicle(svc, cid1);
+  auto f1 = createTestSymptomForm(svc, cid1, v1);
+  auto [appt1, job1] = createTestAppointmentAndJob(db, svc, cid1, mid, v1, f1);
+  (void)appt1;
+
+  VehicleCreate v2Create;
+  v2Create.vin = "TESTVIN002";
+  v2Create.make = "Honda";
+  v2Create.model = "Accord";
+  v2Create.year = 2021;
+  v2Create.mileage = 22000;
+  auto v2 = svc.addVehicle(cid2, v2Create);
+  auto f2 = createTestSymptomForm(svc, cid2, v2);
+  auto [appt2, job2] = createTestAppointmentAndJob(db, svc, cid2, mid, v2, f2);
+  (void)appt2;
+
+  auto jobsForCid1 = svc.listJobs(cid1);
+  ASSERT_EQ(jobsForCid1.size(), 1u);
+  EXPECT_EQ(jobsForCid1[0].jobId, job1);
+  EXPECT_EQ(jobsForCid1[0].customerId, cid1);
+
+  auto jobsForCid2 = svc.listJobs(cid2);
+  ASSERT_EQ(jobsForCid2.size(), 1u);
+  EXPECT_EQ(jobsForCid2[0].jobId, job2);
+  EXPECT_EQ(jobsForCid2[0].customerId, cid2);
+}
+
+/// @}
+
+// =====================================================================
+/// @name 6. Review Tests
 /// @{
 // =====================================================================
 

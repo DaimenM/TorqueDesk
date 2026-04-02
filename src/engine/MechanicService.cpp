@@ -143,11 +143,12 @@ std::vector<AppointmentDTO> MechanicService::listIncomingRequests(MechanicId mec
     // Get all appointments for this mechanic with "pending" status
     auto appointments = db.listAppointmentsForMechanic(mechanicId);
 
-    // only include appointments still in REQUESTED state
+    // include new requests and pending counter-proposals
     std::vector<AppointmentDTO> requests;
     for (const auto &appt : appointments)
     {
-        if (appt.status == AppointmentStatus::REQUESTED)
+        if (appt.status == AppointmentStatus::REQUESTED ||
+            appt.status == AppointmentStatus::RESCHEDULE_PROPOSED)
         {
             AppointmentDTO view;
             view.appointmentId = appt.appointmentId;
