@@ -89,6 +89,15 @@ namespace
         body["text"] = text;
         return QJsonDocument(body).toJson(QJsonDocument::Compact);
     }
+    QByteArray makeAddLabourItemBody(UserId mechanicId, const QString &description, double hours, double ratePerHour)
+    {
+        QJsonObject body;
+        body["mechanicId"] = static_cast<qint64>(mechanicId);
+        body["description"] = description;
+        body["hours"] = hours;
+        body["ratePerHour"] = ratePerHour;
+        return QJsonDocument(body).toJson(QJsonDocument::Compact);
+    }
 } // namespace
 
 MechanicService::MechanicService(TorqueNetworkManager *network, QObject *parent)
@@ -352,6 +361,33 @@ void MechanicService::onCompleteJobReply()
     }
 
     emit jobCompleted();
+}
+
+void MechanicService::addLabourItem(JobId jobId, UserId mechanicId, const QString &description, double hours, double ratePerHour)
+{
+    QNetworkReply *reply = m_network->post(
+        QString("/jobs/%1/labour-items").arg(static_cast<qint64>(jobId)),
+        makeAddLabourItemBody(mechanicId, description, hours, ratePerHour));
+    connect(reply, &QNetworkReply::finished, this, &MechanicService::onAddLabourItemReply);
+}
+
+void MechanicService::onAddLabourItemReply()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply)
+        return;
+    reply->deleteLater();
+
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
+
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
+        emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to add labour item.")));
+        return;
+    }
+
+    emit labourItemAdded();
 }
 
 void MechanicService::onAddNoteReply()

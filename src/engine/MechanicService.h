@@ -73,6 +73,16 @@ public:
     /// @brief List all notes for a job.
     std::vector<JobNoteDTO> listJobNotes(JobId jobId);
 
+    // ---- Job Labour Items ----
+
+    /// @brief Add a labour line-item to a job.
+    LabourItemId addLabourItem(MechanicId mechanicId, JobId jobId,
+                               const std::string &description, double hours, double ratePerHour);
+    /// @brief List all labour items for a job.
+    std::vector<LabourItemDTO> listLabourItems(JobId jobId);
+    /// @brief Delete a labour item from a job.
+    bool deleteLabourItem(MechanicId mechanicId, JobId jobId, LabourItemId itemId);
+
     // ---- Reviews ----
 
     /// @brief List all reviews received by this mechanic.

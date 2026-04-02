@@ -36,4 +36,15 @@ private:
   net::awaitable<http::response<http::string_body>>
   addJobNote(JobId id, const http::request<http::string_body> &req,
              unsigned ver, bool ka, ServiceContext &ctx, net::thread_pool &pool);
+  // GET /jobs/{id}/labour-items
+  net::awaitable<http::response<http::string_body>>
+  getLabourItems(JobId id, unsigned ver, bool ka, ServiceContext &ctx, net::thread_pool &pool);
+  // POST /jobs/{id}/labour-items
+  net::awaitable<http::response<http::string_body>>
+  addLabourItem(JobId id, const http::request<http::string_body> &req,
+                unsigned ver, bool ka, ServiceContext &ctx, net::thread_pool &pool);
+  // DELETE /jobs/{id}/labour-items/{itemId}
+  net::awaitable<http::response<http::string_body>>
+  deleteLabourItem(JobId id, LabourItemId itemId, const http::request<http::string_body> &req,
+                   unsigned ver, bool ka, ServiceContext &ctx, net::thread_pool &pool);
 };

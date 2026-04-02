@@ -209,6 +209,17 @@ struct JobNoteDTO
     std::string createdAt;
 };
 
+/// @brief Single labour line-item on a job.
+struct LabourItemDTO
+{
+    LabourItemId itemId{};
+    std::string description;
+    double hours{0.0};
+    double ratePerHour{0.0};
+    double subtotal{0.0};
+    std::string createdAt;
+};
+
 /// @brief Full job status/detail sent to frontend.
 struct JobDTO
 {
@@ -226,6 +237,9 @@ struct JobDTO
     std::string customerEmail;
     std::string vehicleDescription;
     bool isBlocked{false};
+    std::vector<LabourItemDTO> labourItems;
+    double totalHours{0.0};
+    double totalLabourCost{0.0};
 };
 
 /// @brief Payload for submitting a new review.

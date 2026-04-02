@@ -34,6 +34,7 @@ public:
     void updateJobStage(JobId jobId, UserId mechanicId, JobStage stage, int percentComplete, const QString &note);
     void completeJob(JobId jobId, UserId mechanicId, const QString &note);
     void addNote(JobId jobId, UserId mechanicId, const QString &text);
+    void addLabourItem(JobId jobId, UserId mechanicId, const QString &description, double hours, double ratePerHour);
 
 signals:
     // Appointments
@@ -49,6 +50,7 @@ signals:
     void stageUpdated();
     void jobCompleted();
     void noteAdded();
+    void labourItemAdded();
 
     // Error
     void errorOccurred(const QString &message);
@@ -65,6 +67,7 @@ private slots:
     void onUpdateJobStageReply();
     void onCompleteJobReply();
     void onAddNoteReply();
+    void onAddLabourItemReply();
 
 private:
     TorqueNetworkManager *m_network;

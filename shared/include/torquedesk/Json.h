@@ -491,6 +491,27 @@ inline void from_json(const json &j, JobNoteDTO &n)
     n.createdAt = j.value("createdAt", std::string{});
 }
 
+inline void to_json(json &j, const LabourItemDTO &li)
+{
+    j = json{
+        {"itemId", li.itemId},
+        {"description", li.description},
+        {"hours", li.hours},
+        {"ratePerHour", li.ratePerHour},
+        {"subtotal", li.subtotal},
+        {"createdAt", li.createdAt}};
+}
+
+inline void from_json(const json &j, LabourItemDTO &li)
+{
+    li.itemId = j.value("itemId", LabourItemId{0});
+    li.description = j.value("description", std::string{});
+    li.hours = j.value("hours", 0.0);
+    li.ratePerHour = j.value("ratePerHour", 0.0);
+    li.subtotal = j.value("subtotal", 0.0);
+    li.createdAt = j.value("createdAt", std::string{});
+}
+
 inline void to_json(json &j, const JobDTO &jd)
 {
     j = json{
@@ -507,7 +528,10 @@ inline void to_json(json &j, const JobDTO &jd)
         {"customerName", jd.customerName},
         {"customerEmail", jd.customerEmail},
         {"vehicleDescription", jd.vehicleDescription},
-        {"isBlocked", jd.isBlocked}};
+        {"isBlocked", jd.isBlocked},
+        {"labourItems", jd.labourItems},
+        {"totalHours", jd.totalHours},
+        {"totalLabourCost", jd.totalLabourCost}};
 }
 
 inline void from_json(const json &j, JobDTO &jd)
@@ -529,6 +553,10 @@ inline void from_json(const json &j, JobDTO &jd)
     jd.customerEmail = j.value("customerEmail", std::string{});
     jd.vehicleDescription = j.value("vehicleDescription", std::string{});
     jd.isBlocked = j.value("isBlocked", false);
+    if (j.contains("labourItems"))
+        jd.labourItems = j.at("labourItems").get<std::vector<LabourItemDTO>>();
+    jd.totalHours = j.value("totalHours", 0.0);
+    jd.totalLabourCost = j.value("totalLabourCost", 0.0);
 }
 
 inline void from_json(const json &j, Session &s)

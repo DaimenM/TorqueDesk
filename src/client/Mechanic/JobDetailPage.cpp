@@ -18,6 +18,7 @@
 #include <QFont>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QDoubleValidator>
 
 #include <optional>
 
@@ -123,6 +124,12 @@ JobDetailPage::JobDetailPage(MechanicService *service, QWidget *parent)
             {
         setActionsEnabled(true);
         loadJob(m_jobId); });
+    connect(m_service, &MechanicService::labourItemAdded, this, [this]()
+            {
+        m_statusLabel->setText(tr("Labour item added."));
+        m_statusLabel->setVisible(true);
+        setActionsEnabled(true);
+        loadJob(m_jobId); });
     connect(m_service, &MechanicService::errorOccurred, this, [this](const QString &msg)
             {
         setActionsEnabled(true);
@@ -223,6 +230,46 @@ void JobDetailPage::buildUI()
     noteRow->addWidget(m_addNoteButton);
     bodyLayout->addLayout(noteRow);
 
+    // ── Labour Costs ──────────────────────────────────────────────────────
+    auto *labourSep = new QFrame(body);
+    labourSep->setFrameShape(QFrame::HLine);
+    labourSep->setFrameShadow(QFrame::Sunken);
+    bodyLayout->addWidget(labourSep);
+
+    auto *labourTitle = new QLabel(tr("Labour Costs"), body);
+    labourTitle->setFont(nf);
+    bodyLayout->addWidget(labourTitle);
+
+    auto *costForm = new QFormLayout();
+    m_totalHoursLabel = new QLabel(tr("0.0"), body);
+    m_totalCostLabel = new QLabel(tr("$0.00"), body);
+    costForm->addRow(tr("Total Hours"), m_totalHoursLabel);
+    costForm->addRow(tr("Total Labour Cost"), m_totalCostLabel);
+    bodyLayout->addLayout(costForm);
+
+    m_labourItemsList = new QListWidget(body);
+    m_labourItemsList->setFixedHeight(120);
+    m_labourItemsList->setAlternatingRowColors(true);
+    bodyLayout->addWidget(m_labourItemsList);
+
+    auto *labourRow = new QHBoxLayout();
+    m_labourDescInput = new QLineEdit(body);
+    m_labourDescInput->setPlaceholderText(tr("Service description"));
+    m_labourHoursInput = new QLineEdit(body);
+    m_labourHoursInput->setPlaceholderText(tr("Hours"));
+    m_labourHoursInput->setFixedWidth(80);
+    m_labourHoursInput->setValidator(new QDoubleValidator(0.01, 9999.0, 2, m_labourHoursInput));
+    m_labourRateInput = new QLineEdit(body);
+    m_labourRateInput->setPlaceholderText(tr("Rate/hr"));
+    m_labourRateInput->setFixedWidth(80);
+    m_labourRateInput->setValidator(new QDoubleValidator(0.0, 9999.0, 2, m_labourRateInput));
+    m_addLabourButton = new QPushButton(tr("Add Labour"), body);
+    labourRow->addWidget(m_labourDescInput, 1);
+    labourRow->addWidget(m_labourHoursInput);
+    labourRow->addWidget(m_labourRateInput);
+    labourRow->addWidget(m_addLabourButton);
+    bodyLayout->addLayout(labourRow);
+
     // ── Stage update ──────────────────────────────────────────────────────
     auto *stageSep = new QFrame(body);
     stageSep->setFrameShape(QFrame::HLine);
@@ -259,6 +306,7 @@ void JobDetailPage::buildUI()
     connect(m_completeButton, &QPushButton::clicked, this, &JobDetailPage::onMarkCompleteClicked);
     connect(m_addNoteButton, &QPushButton::clicked, this, &JobDetailPage::onAddNoteClicked);
     connect(m_noteInput, &QLineEdit::returnPressed, this, &JobDetailPage::onAddNoteClicked);
+    connect(m_addLabourButton, &QPushButton::clicked, this, &JobDetailPage::onAddLabourItemClicked);
 }
 
 void JobDetailPage::loadJob(int jobId)
@@ -315,6 +363,22 @@ void JobDetailPage::onJobLoaded(const QJsonObject &j)
         m_notesList->addItem(text);
     }
 
+    // Populate labour items
+    m_labourItemsList->clear();
+    const QJsonArray labourItems = j["labourItems"].toArray();
+    for (const QJsonValue &val : labourItems)
+    {
+        const QJsonObject item = val.toObject();
+        m_labourItemsList->addItem(
+            QString("%1 - %2h @ $%3/h = $%4")
+                .arg(item["description"].toString())
+                .arg(item["hours"].toDouble(), 0, 'f', 1)
+                .arg(item["ratePerHour"].toDouble(), 0, 'f', 2)
+                .arg(item["subtotal"].toDouble(), 0, 'f', 2));
+    }
+    m_totalHoursLabel->setText(QString::number(j["totalHours"].toDouble(), 'f', 1));
+    m_totalCostLabel->setText(QString("$%1").arg(j["totalLabourCost"].toDouble(), 0, 'f', 2));
+
     // Hide complete button if already done
     const bool isDone = currentStage.has_value() && *currentStage == JobStage::DONE;
     m_completeButton->setVisible(!isDone);
@@ -370,6 +434,42 @@ void JobDetailPage::onAddNoteClicked()
     m_noteInput->clear();
 }
 
+void JobDetailPage::onAddLabourItemClicked()
+{
+    const QString desc = m_labourDescInput->text().trimmed();
+    if (desc.isEmpty() || m_jobId <= 0 || m_mechanicId <= 0)
+    {
+        m_errorLabel->setText(tr("Please enter a service description."));
+        m_errorLabel->setVisible(true);
+        return;
+    }
+
+    bool hoursOk = false;
+    const double hours = m_labourHoursInput->text().toDouble(&hoursOk);
+    if (!hoursOk || hours <= 0)
+    {
+        m_errorLabel->setText(tr("Please enter valid hours (> 0)."));
+        m_errorLabel->setVisible(true);
+        return;
+    }
+
+    bool rateOk = false;
+    const double rate = m_labourRateInput->text().toDouble(&rateOk);
+    if (!rateOk || rate < 0)
+    {
+        m_errorLabel->setText(tr("Please enter a valid rate."));
+        m_errorLabel->setVisible(true);
+        return;
+    }
+
+    setActionsEnabled(false);
+    m_errorLabel->setVisible(false);
+
+    m_service->addLabourItem(m_jobId, m_mechanicId, desc, hours, rate);
+    m_labourDescInput->clear();
+    m_labourHoursInput->clear();
+}
+
 void JobDetailPage::setActionsEnabled(bool enabled)
 {
     m_updateStageButton->setEnabled(enabled);
@@ -377,4 +477,8 @@ void JobDetailPage::setActionsEnabled(bool enabled)
     m_addNoteButton->setEnabled(enabled);
     m_noteInput->setEnabled(enabled);
     m_stageCombo->setEnabled(enabled);
+    m_addLabourButton->setEnabled(enabled);
+    m_labourDescInput->setEnabled(enabled);
+    m_labourHoursInput->setEnabled(enabled);
+    m_labourRateInput->setEnabled(enabled);
 }

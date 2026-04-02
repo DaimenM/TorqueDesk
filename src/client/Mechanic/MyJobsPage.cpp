@@ -24,7 +24,7 @@ namespace
     {
         const QString normalized = value.trimmed().toUpper();
         if (normalized == QStringLiteral("RECEIVED"))
-            return QObject::tr("Awaiting drop-off");
+            return QObject::tr("Drop-off");
         if (normalized == QStringLiteral("DIAGNOSTICS"))
             return QObject::tr("Diagnostics");
         if (normalized == QStringLiteral("PARTS"))

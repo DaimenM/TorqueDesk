@@ -160,6 +160,15 @@ public:
     /// @brief List all notes for a job in chronological order.
     std::vector<JobNoteRecord> listJobNotes(JobId jobId);
 
+    // -- Job Labour Items --
+
+    /// @brief Add a labour line-item to a job.
+    LabourItemId addLabourItem(JobId jobId, const std::string &description, double hours, double ratePerHour);
+    /// @brief List all labour items for a job in chronological order.
+    std::vector<LabourItemRecord> listLabourItems(JobId jobId);
+    /// @brief Delete a labour item by ID.
+    bool deleteLabourItem(LabourItemId itemId);
+
     // -- Reviews --
 
     /// @brief Insert a new review record.

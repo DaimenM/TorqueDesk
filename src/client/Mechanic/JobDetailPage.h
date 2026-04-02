@@ -13,6 +13,7 @@ class QPushButton;
 class QListWidget;
 class QLineEdit;
 class QComboBox;
+class QDoubleValidator;
 class MechanicService;
 
 class JobDetailPage : public QWidget {
@@ -33,6 +34,7 @@ private slots:
     void onUpdateStageClicked();
     void onMarkCompleteClicked();
     void onAddNoteClicked();
+    void onAddLabourItemClicked();
 
 private:
     void buildUI();
@@ -61,4 +63,13 @@ private:
     QPushButton *m_addNoteButton    = nullptr;
     QPushButton *m_completeButton   = nullptr;
     QPushButton *m_backButton       = nullptr;
+
+    // Labour costs
+    QLabel      *m_totalHoursLabel      = nullptr;
+    QLabel      *m_totalCostLabel       = nullptr;
+    QListWidget *m_labourItemsList      = nullptr;
+    QLineEdit   *m_labourDescInput      = nullptr;
+    QLineEdit   *m_labourHoursInput     = nullptr;
+    QLineEdit   *m_labourRateInput      = nullptr;
+    QPushButton *m_addLabourButton      = nullptr;
 };

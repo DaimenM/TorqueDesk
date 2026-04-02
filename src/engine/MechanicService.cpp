@@ -515,6 +515,22 @@ JobDTO MechanicService::getJob(JobId jobId)
         details.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
     }
 
+    // Load labour items and compute running totals
+    auto labourRecords = db.listLabourItems(job->id);
+    for (const auto &lr : labourRecords)
+    {
+        LabourItemDTO li;
+        li.itemId = lr.id;
+        li.description = lr.description;
+        li.hours = lr.hours;
+        li.ratePerHour = lr.ratePerHour;
+        li.subtotal = lr.subtotal;
+        li.createdAt = lr.createdAt;
+        details.labourItems.push_back(li);
+        details.totalHours += lr.hours;
+        details.totalLabourCost += lr.subtotal;
+    }
+
     return details;
 }
 
@@ -590,6 +606,50 @@ std::vector<JobNoteDTO> MechanicService::listJobNotes(JobId jobId)
         notes.push_back(noteDto);
     }
     return notes;
+}
+
+// ---------------- Job Labour Items ----------------
+
+LabourItemId MechanicService::addLabourItem(MechanicId mechanicId, JobId jobId,
+                                            const std::string &description, double hours, double ratePerHour)
+{
+    validateMechanicOwnsJob(mechanicId, jobId);
+
+    auto itemId = db.addLabourItem(jobId, description, hours, ratePerHour);
+
+    // Auto-create an activity note so it appears in the job log
+    double subtotal = hours * ratePerHour;
+    std::string noteText = "Labour added: " + description +
+                           " (" + std::to_string(hours) + "h @ $" +
+                           std::to_string(ratePerHour) + "/h = $" +
+                           std::to_string(subtotal) + ")";
+    db.addJobNote(jobId, "update", noteText);
+
+    return itemId;
+}
+
+std::vector<LabourItemDTO> MechanicService::listLabourItems(JobId jobId)
+{
+    auto records = db.listLabourItems(jobId);
+    std::vector<LabourItemDTO> items;
+    for (const auto &rec : records)
+    {
+        LabourItemDTO li;
+        li.itemId = rec.id;
+        li.description = rec.description;
+        li.hours = rec.hours;
+        li.ratePerHour = rec.ratePerHour;
+        li.subtotal = rec.subtotal;
+        li.createdAt = rec.createdAt;
+        items.push_back(li);
+    }
+    return items;
+}
+
+bool MechanicService::deleteLabourItem(MechanicId mechanicId, JobId jobId, LabourItemId itemId)
+{
+    validateMechanicOwnsJob(mechanicId, jobId);
+    return db.deleteLabourItem(itemId);
 }
 
 // ---------------- Reviews ----------------

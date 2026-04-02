@@ -232,6 +232,21 @@ static void ensureMessagesSchema(SQLite::Database &db)
     db.exec("CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(conversationId, createdAt)");
 }
 
+static void ensureJobLabourItemsSchema(SQLite::Database &db)
+{
+    db.exec(
+        "CREATE TABLE IF NOT EXISTS job_labour_items ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "jobId INTEGER NOT NULL, "
+        "description TEXT NOT NULL, "
+        "hours REAL NOT NULL CHECK(hours > 0), "
+        "ratePerHour REAL NOT NULL CHECK(ratePerHour >= 0), "
+        "subtotal REAL NOT NULL, "
+        "createdAt TEXT NOT NULL DEFAULT (datetime('now')), "
+        "FOREIGN KEY(jobId) REFERENCES jobs(id) ON DELETE CASCADE ON UPDATE CASCADE)");
+    db.exec("CREATE INDEX IF NOT EXISTS idx_job_labour_items_job ON job_labour_items(jobId)");
+}
+
 // enable FK enforcement then create all tables
 static void ensureAllSchemas(SQLite::Database &db)
 {
@@ -244,6 +259,7 @@ static void ensureAllSchemas(SQLite::Database &db)
     ensureAppointmentsSchema(db);
     ensureJobsSchema(db);
     ensureJobNotesSchema(db);
+    ensureJobLabourItemsSchema(db);
     ensureReviewsSchema(db);
     ensureConversationsSchema(db);
     ensureMessagesSchema(db);
@@ -1063,6 +1079,95 @@ std::vector<JobNoteRecord> DatabaseManager::listJobNotes(JobId jobId)
     catch (const SQLite::Exception &e)
     {
         throw std::runtime_error(std::string("listJobNotes failed: ") + e.what());
+    }
+}
+
+// ==================== Job Labour Items CRUD ====================
+
+LabourItemId DatabaseManager::addLabourItem(JobId jobId, const std::string &description, double hours, double ratePerHour)
+{
+    if (jobId <= 0)
+        return -1;
+
+    try
+    {
+        ensureJobLabourItemsSchema(db);
+
+        double subtotal = hours * ratePerHour;
+        SQLite::Statement stmt(
+            db,
+            "INSERT INTO job_labour_items (jobId, description, hours, ratePerHour, subtotal, createdAt) VALUES (?, ?, ?, ?, ?, ?)");
+
+        stmt.bind(1, static_cast<int64_t>(jobId));
+        stmt.bind(2, description);
+        stmt.bind(3, hours);
+        stmt.bind(4, ratePerHour);
+        stmt.bind(5, subtotal);
+        stmt.bind(6, nowISO());
+
+        stmt.exec();
+        return static_cast<LabourItemId>(db.getLastInsertRowid());
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("addLabourItem failed: ") + e.what());
+    }
+}
+
+std::vector<LabourItemRecord> DatabaseManager::listLabourItems(JobId jobId)
+{
+    std::vector<LabourItemRecord> results;
+    if (jobId <= 0)
+        return results;
+
+    try
+    {
+        ensureJobLabourItemsSchema(db);
+
+        SQLite::Statement stmt(
+            db,
+            "SELECT id, jobId, description, hours, ratePerHour, subtotal, createdAt "
+            "FROM job_labour_items WHERE jobId = ? ORDER BY createdAt ASC, id ASC");
+
+        stmt.bind(1, static_cast<int64_t>(jobId));
+
+        while (stmt.executeStep())
+        {
+            LabourItemRecord rec{};
+            rec.id = static_cast<LabourItemId>(stmt.getColumn(0).getInt64());
+            rec.jobId = static_cast<JobId>(stmt.getColumn(1).getInt64());
+            rec.description = stmt.getColumn(2).getText();
+            rec.hours = stmt.getColumn(3).getDouble();
+            rec.ratePerHour = stmt.getColumn(4).getDouble();
+            rec.subtotal = stmt.getColumn(5).getDouble();
+            rec.createdAt = stmt.getColumn(6).isNull() ? "" : stmt.getColumn(6).getText();
+            results.push_back(std::move(rec));
+        }
+
+        return results;
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("listLabourItems failed: ") + e.what());
+    }
+}
+
+bool DatabaseManager::deleteLabourItem(LabourItemId itemId)
+{
+    if (itemId <= 0)
+        return false;
+
+    try
+    {
+        ensureJobLabourItemsSchema(db);
+
+        SQLite::Statement stmt(db, "DELETE FROM job_labour_items WHERE id = ?");
+        stmt.bind(1, static_cast<int64_t>(itemId));
+        return stmt.exec() > 0;
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("deleteLabourItem failed: ") + e.what());
     }
 }
 

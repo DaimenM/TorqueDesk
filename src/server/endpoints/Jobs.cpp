@@ -57,6 +57,36 @@ JobsHandler::handle(const http::request<http::string_body> &req,
         co_return co_await addJobNote(id, req, ver, ka, ctx, pool);
       }
     }
+    if (path_parts[2] == "labour-items")
+    {
+      if (req.method() == http::verb::get)
+      {
+        // GET /jobs/{id}/labour-items
+        co_return co_await getLabourItems(id, ver, ka, ctx, pool);
+      }
+      if (req.method() == http::verb::post)
+      {
+        // POST /jobs/{id}/labour-items
+        co_return co_await addLabourItem(id, req, ver, ka, ctx, pool);
+      }
+    }
+    co_return http_utils::make_error(http::status::not_found,
+                                     "Not found", ver, ka);
+  }
+  case 4:
+  {
+    JobId id = http_utils::parse_int(path_parts[1]);
+    if (id < 0)
+      co_return http_utils::make_error(http::status::bad_request,
+                                       "Invalid Job ID", ver, ka);
+    if (path_parts[2] == "labour-items" && req.method() == http::verb::delete_)
+    {
+      LabourItemId itemId = http_utils::parse_int(path_parts[3]);
+      if (itemId < 0)
+        co_return http_utils::make_error(http::status::bad_request,
+                                         "Invalid Labour Item ID", ver, ka);
+      co_return co_await deleteLabourItem(id, itemId, req, ver, ka, ctx, pool);
+    }
     co_return http_utils::make_error(http::status::not_found,
                                      "Not found", ver, ka);
   }
@@ -350,4 +380,161 @@ JobsHandler::addJobNote(JobId id, const http::request<http::string_body> &req,
   json resp = {{"noteId", res.noteId}};
   co_return http_utils::make_json_response(http::status::created,
                                            resp, ver, ka);
+}
+
+// GET /jobs/{id}/labour-items
+net::awaitable<http::response<http::string_body>>
+JobsHandler::getLabourItems(JobId id, unsigned ver, bool ka,
+                            ServiceContext &ctx, net::thread_pool &pool)
+{
+  struct Result
+  {
+    json items;
+    std::string error;
+  };
+
+  auto res = co_await net::co_spawn(
+      pool,
+      [&ctx, id]() -> net::awaitable<Result>
+      {
+        Result r;
+        try
+        {
+          auto records = ctx.mechanicService.listLabourItems(id);
+          r.items = json(records);
+        }
+        catch (const std::exception &e)
+        {
+          r.error = e.what();
+        }
+        co_return r;
+      },
+      net::use_awaitable);
+  if (!res.error.empty())
+    co_return http_utils::make_error(http::status::internal_server_error,
+                                     res.error, ver, ka);
+  co_return http_utils::make_json_response(http::status::ok,
+                                           res.items, ver, ka);
+}
+
+// POST /jobs/{id}/labour-items
+net::awaitable<http::response<http::string_body>>
+JobsHandler::addLabourItem(JobId id, const http::request<http::string_body> &req,
+                           unsigned ver, bool ka,
+                           ServiceContext &ctx, net::thread_pool &pool)
+{
+  json body;
+  bool parseOk = true;
+  try
+  {
+    body = json::parse(req.body());
+  }
+  catch (...)
+  {
+    parseOk = false;
+  }
+  if (!parseOk)
+    co_return http_utils::make_error(http::status::bad_request,
+                                     "Invalid JSON", ver, ka);
+
+  MechanicId mechanicId = body.value("mechanicId", MechanicId{0});
+  std::string description = body.value("description", std::string{});
+  double hours = body.value("hours", 0.0);
+  double ratePerHour = body.value("ratePerHour", 0.0);
+
+  if (mechanicId <= 0)
+    co_return http_utils::make_error(http::status::bad_request,
+                                     "Missing 'mechanicId' field", ver, ka);
+  if (description.empty())
+    co_return http_utils::make_error(http::status::bad_request,
+                                     "Missing 'description' field", ver, ka);
+  if (hours <= 0)
+    co_return http_utils::make_error(http::status::bad_request,
+                                     "'hours' must be greater than 0", ver, ka);
+  if (ratePerHour < 0)
+    co_return http_utils::make_error(http::status::bad_request,
+                                     "'ratePerHour' must be non-negative", ver, ka);
+
+  struct Result
+  {
+    LabourItemId itemId{-1};
+    std::string error;
+  };
+
+  auto res = co_await net::co_spawn(
+      pool,
+      [&ctx, id, mechanicId, &description, hours, ratePerHour]() -> net::awaitable<Result>
+      {
+        Result r;
+        try
+        {
+          r.itemId = ctx.mechanicService.addLabourItem(mechanicId, id, description, hours, ratePerHour);
+        }
+        catch (const std::exception &e)
+        {
+          r.error = e.what();
+        }
+        co_return r;
+      },
+      net::use_awaitable);
+  if (!res.error.empty())
+    co_return http_utils::make_error(http::status::internal_server_error,
+                                     res.error, ver, ka);
+  json resp = {{"itemId", res.itemId}};
+  co_return http_utils::make_json_response(http::status::created,
+                                           resp, ver, ka);
+}
+
+// DELETE /jobs/{id}/labour-items/{itemId}
+net::awaitable<http::response<http::string_body>>
+JobsHandler::deleteLabourItem(JobId id, LabourItemId itemId,
+                              const http::request<http::string_body> &req,
+                              unsigned ver, bool ka,
+                              ServiceContext &ctx, net::thread_pool &pool)
+{
+  json body;
+  try
+  {
+    body = json::parse(req.body());
+  }
+  catch (...)
+  {
+    // body may be empty for DELETE, try query params or default
+  }
+
+  MechanicId mechanicId = body.value("mechanicId", MechanicId{0});
+  if (mechanicId <= 0)
+    co_return http_utils::make_error(http::status::bad_request,
+                                     "Missing 'mechanicId' field", ver, ka);
+
+  struct Result
+  {
+    bool ok{false};
+    std::string error;
+  };
+
+  auto res = co_await net::co_spawn(
+      pool,
+      [&ctx, id, mechanicId, itemId]() -> net::awaitable<Result>
+      {
+        Result r;
+        try
+        {
+          r.ok = ctx.mechanicService.deleteLabourItem(mechanicId, id, itemId);
+        }
+        catch (const std::exception &e)
+        {
+          r.error = e.what();
+        }
+        co_return r;
+      },
+      net::use_awaitable);
+  if (!res.error.empty())
+    co_return http_utils::make_error(http::status::internal_server_error,
+                                     res.error, ver, ka);
+  if (!res.ok)
+    co_return http_utils::make_error(http::status::not_found,
+                                     "Labour item not found", ver, ka);
+  json resp = {{"ok", true}};
+  co_return http_utils::make_json_response(http::status::ok, resp, ver, ka);
 }

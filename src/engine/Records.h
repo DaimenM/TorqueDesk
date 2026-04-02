@@ -125,6 +125,17 @@ struct JobNoteRecord {
     std::string createdAt; // ISO datetime
 };
 
+/// @brief Row from the job_labour_items table.
+struct LabourItemRecord {
+    LabourItemId id{};
+    JobId jobId{};
+    std::string description;
+    double hours{0.0};
+    double ratePerHour{0.0};
+    double subtotal{0.0};
+    std::string createdAt;
+};
+
 /// @brief Row from the reviews table.
 struct ReviewRecord {
     ReviewId id{};

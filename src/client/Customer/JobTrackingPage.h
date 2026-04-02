@@ -96,6 +96,8 @@ private:
 	QPushButton *declineRescheduleButton_ = nullptr;
 	QPushButton *rescheduleButton_ = nullptr;
 	QListWidget *activityLogList_ = nullptr;
+	QLabel *costTotalLabel_ = nullptr;
+	QListWidget *labourItemsList_ = nullptr;
 
 	QVector<QLabel *> stageCircles_;
 	QVector<QFrame *> stageLines_;

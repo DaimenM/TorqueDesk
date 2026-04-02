@@ -308,6 +308,18 @@ QWidget *JobTrackingPage::buildDetailView()
 	layout->addWidget(rescheduleSection_);
 	setRescheduleSectionVisible(false);
 
+	auto *costTitle = new QLabel(tr("Cost Breakdown"), page);
+	costTitle->setFont(sectionFont);
+	layout->addWidget(costTitle);
+
+	labourItemsList_ = new QListWidget(page);
+	labourItemsList_->setAlternatingRowColors(true);
+	labourItemsList_->setFixedHeight(120);
+	layout->addWidget(labourItemsList_);
+
+	costTotalLabel_ = new QLabel(tr("Total: $0.00 (0.0 hours)"), page);
+	layout->addWidget(costTotalLabel_);
+
 	auto *activityTitle = new QLabel(tr("Activity log"), page);
 	activityTitle->setFont(sectionFont);
 	layout->addWidget(activityTitle);
@@ -346,7 +358,7 @@ QWidget *JobTrackingPage::buildProgressTracker()
 	labelRow->setSpacing(8);
 
 	const QStringList labels{
-			tr("Awaiting drop-off"), tr("Diagnostics"), tr("Parts"), tr("Repair"), tr("QA"), tr("Done")};
+			tr("Drop-off"), tr("Diagnostics"), tr("Parts"), tr("Repair"), tr("QA"), tr("Done")};
 
 	stageCircles_.clear();
 	stageLines_.clear();
@@ -755,6 +767,26 @@ void JobTrackingPage::renderJobDetail()
 	progressValueLabel_->setText(QString("%1%").arg(progress));
 	updateProgressTracker(stageToIndex(stage));
 
+	// Populate cost breakdown
+	labourItemsList_->clear();
+	const QJsonArray labourItems = currentJob_.value("labourItems").toArray();
+	for (const QJsonValue &val : labourItems)
+	{
+		const QJsonObject item = val.toObject();
+		labourItemsList_->addItem(
+				QString("%1 - %2h @ $%3/h = $%4")
+						.arg(item["description"].toString())
+						.arg(item["hours"].toDouble(), 0, 'f', 1)
+						.arg(item["ratePerHour"].toDouble(), 0, 'f', 2)
+						.arg(item["subtotal"].toDouble(), 0, 'f', 2));
+	}
+	const double totalCost = currentJob_.value("totalLabourCost").toDouble();
+	const double totalHours = currentJob_.value("totalHours").toDouble();
+	costTotalLabel_->setText(
+			QString("Total: $%1 (%2 hours)")
+					.arg(totalCost, 0, 'f', 2)
+					.arg(totalHours, 0, 'f', 1));
+
 	activityLogList_->clear();
 	const QJsonArray notes = currentJob_.value("notes").toArray();
 	for (const QJsonValue &value : notes)
@@ -857,7 +889,7 @@ QString JobTrackingPage::stageToDisplay(const QString &stage) const
 {
 	const QString normalized = stage.trimmed().toUpper();
 	if (normalized == QStringLiteral("RECEIVED"))
-		return tr("Awaiting drop-off");
+		return tr("Drop-off");
 	if (normalized == QStringLiteral("DIAGNOSTICS"))
 		return tr("Diagnostics");
 	if (normalized == QStringLiteral("PARTS"))
