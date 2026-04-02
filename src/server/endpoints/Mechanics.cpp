@@ -62,6 +62,11 @@ MechanicsHandler::handle(const http::request<http::string_body> &req,
       // GET /mechanics/{id}/jobs
       co_return co_await listOpenJobs(id, ver, ka, ctx, pool, auth);
     }
+    if (path_parts[2] == "completed-jobs" && req.method() == http::verb::get)
+    {
+      // GET /mechanics/{id}/completed-jobs
+      co_return co_await listCompletedJobs(id, ver, ka, ctx, pool, auth);
+    }
     if (path_parts[2] == "appointments" && req.method() == http::verb::get)
     {
       // GET /mechanics/{id}/appointments
@@ -257,6 +262,47 @@ MechanicsHandler::listOpenJobs(MechanicId mechId, unsigned ver, bool ka,
         try
         {
           r.jobs = ctx.mechanicService.listOpenJobs(mechId);
+        }
+        catch (const std::exception &e)
+        {
+          r.error = e.what();
+        }
+        co_return r;
+      },
+      net::use_awaitable);
+
+  if (!res.error.empty())
+    co_return http_utils::make_error(http::status::internal_server_error,
+                                     res.error, ver, ka);
+
+  co_return http_utils::make_json_response(http::status::ok,
+                                           json(res.jobs), ver, ka);
+}
+
+// GET /mechanics/{id}/completed-jobs
+net::awaitable<http::response<http::string_body>>
+MechanicsHandler::listCompletedJobs(MechanicId mechId, unsigned ver, bool ka,
+                               ServiceContext &ctx, net::thread_pool &pool,
+                               const std::optional<AuthInfo> &auth)
+{
+  if (!canAccessMechanicRoute(auth, mechId))
+    co_return http_utils::make_error(http::status::forbidden,
+                                     "Forbidden", ver, ka);
+
+  struct Result
+  {
+    std::vector<JobDTO> jobs;
+    std::string error;
+  };
+
+  auto res = co_await net::co_spawn(
+      pool,
+      [&ctx, mechId]() -> net::awaitable<Result>
+      {
+        Result r;
+        try
+        {
+          r.jobs = ctx.mechanicService.listCompletedJobs(mechId);
         }
         catch (const std::exception &e)
         {

@@ -21,27 +21,18 @@
 class DatabaseManager
 {
 private:
-    mutable SQLite::Database db;  ///< underlying SQLiteCpp connection
-    std::string lastError_;       ///< last error message for diagnostics
-    bool inTx_{false};            ///< true while inside a transaction
+    mutable SQLite::Database db; ///< underlying SQLiteCpp connection
+    std::string lastError_;      ///< last error message for diagnostics
+    bool inTx_{false};           ///< true while inside a transaction
 
 public:
     /// @brief Open/create the default DB file.
     DatabaseManager();
-    /// @brief Open/create a DB at the given path.
-    explicit DatabaseManager(const std::string &dbPath);
+    /// @brief Default destructor (closes the DB connection).
     ~DatabaseManager();
 
     // ---------------- Core Connection / Lifecycle ----------------
 
-    /// @brief Open a DB connection to the given path.
-    bool connect(const std::string &dbPath);
-    /// @brief Close the current connection.
-    void disconnect();
-    /// @brief Check if a DB connection is open.
-    bool isOpen() const;
-    /// @brief Create tables / apply schema migrations.
-    bool runMigrations();
     /// @brief Get the last recorded error string.
     std::string getLastError() const;
     /// @brief Seed default mechanic accounts if the DB has none.
@@ -73,8 +64,6 @@ public:
 
     // -- Users --
 
-    /// @brief Look up a user by username.
-    std::optional<UserRecord> getUserByUsername(const std::string &username);
     /// @brief Insert a new user from a UserRecord.
     UserId createUser(const UserRecord &user);
     /// @brief Partial-update a user row.
@@ -88,12 +77,6 @@ public:
     std::optional<UserRecord> getUserRecordById(UserId id);
     /// @brief Get a user record by email address.
     std::optional<UserRecord> getUserRecordByEmail(const std::string &email);
-    /// @brief List every user in the database.
-    std::vector<UserRecord> listAllUsers();
-    /// @brief List users filtered by role.
-    std::vector<UserRecord> listUsersByRole(UserRole role);
-    /// @brief Partial-update a user record.
-    bool updateUserRecord(UserId id, const UserUpdate &update);
 
     // -- Vehicles --
 
@@ -115,7 +98,7 @@ public:
     SymptomFormId createSymptomForm(const SymptomFormRecord &form);
     /// @brief Fetch a symptom form by ID.
     std::optional<SymptomFormRecord> getSymptomFormById(SymptomFormId formId);
-        /// @brief List symptom forms for a customer.
+    /// @brief List symptom forms for a customer.
     std::vector<SymptomFormRecord> listSymptomFormsForCustomer(UserId customerId);
     /// @brief Partial-update a symptom form.
     bool updateSymptomForm(SymptomFormId formId, const SymptomFormUpdate &updates);
@@ -131,14 +114,8 @@ public:
     std::optional<MechanicRecord> getMechanicByEmail(const std::string &email);
     /// @brief Search mechanics with optional filters.
     std::vector<MechanicRecord> searchMechanics(const MechanicSearchFilter &filters);
-    /// @brief List all mechanic profiles.
-    std::vector<MechanicRecord> listAllMechanics();
     /// @brief Partial-update a mechanic profile.
     bool updateMechanicProfile(MechanicId mechanicId, const MechanicUpdate &updates);
-    /// @brief Set availability time slots for a mechanic.
-    bool setMechanicAvailability(MechanicId mechanicId, const std::vector<TimeSlot> &slots);
-    /// @brief Get mechanic availability within a date range.
-    std::vector<TimeSlot> getMechanicAvailability(MechanicId mechanicId, const DateRange &range);
 
     // -- Appointments --
 
@@ -167,6 +144,8 @@ public:
     std::optional<JobRecord> getJobById(JobId jobId);
     /// @brief List open (non-complete) jobs for a mechanic.
     std::vector<JobRecord> listOpenJobsForMechanic(MechanicId mechanicId);
+    /// @brief List completed jobs for a mechanic.
+    std::vector<JobRecord> listCompletedJobsForMechanic(MechanicId mechanicId);
     /// @brief List all jobs (including complete) for a customer.
     std::vector<JobRecord> listJobsForCustomer(UserId customerId);
     /// @brief Update a job's stage and percent-complete.
@@ -208,10 +187,6 @@ public:
     std::vector<MessageRecord> listMessagesForConversation(ConversationId conversationId);
     /// @brief Get the most recent message in a conversation.
     std::optional<MessageRecord> getLastMessage(ConversationId conversationId);
-
-private:
-    /// @brief Verify the DB connection is open before operations.
-    bool ensureConnected() const;
 };
 
 #endif // DATABASEMANAGER_H

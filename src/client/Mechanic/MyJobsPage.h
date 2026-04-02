@@ -12,6 +12,7 @@ class QListWidget;
 class QListWidgetItem;
 class QLabel;
 class QPushButton;
+class QTabWidget;
 class MechanicService;
 
 class MyJobsPage : public QWidget {
@@ -30,16 +31,22 @@ public:
 
 private slots:
     void onJobsLoaded(const QJsonArray &jobs);
+    void onCompletedJobsLoaded(const QJsonArray &jobs);
     void onItemClicked(QListWidgetItem *item);
+    void onTabChanged(int index);
 
 private:
     void buildUI();
+    void populateList(QListWidget *list, QLabel *emptyLabel, const QJsonArray &jobs, bool completed);
 
     MechanicService      *m_service    = nullptr;
     UserId                m_mechanicId = -1;
 
-    QListWidget *m_list       = nullptr;
-    QLabel      *m_emptyLabel = nullptr;
-    QLabel      *m_errorLabel = nullptr;
-    QPushButton *m_backButton = nullptr;
+    QTabWidget  *m_tabs           = nullptr;
+    QListWidget *m_openList       = nullptr;
+    QListWidget *m_completedList  = nullptr;
+    QLabel      *m_openEmptyLabel = nullptr;
+    QLabel      *m_completedEmptyLabel = nullptr;
+    QLabel      *m_errorLabel     = nullptr;
+    QPushButton *m_backButton     = nullptr;
 };

@@ -31,6 +31,10 @@ private:
   net::awaitable<http::response<http::string_body>>
   listOpenJobs(MechanicId id, unsigned ver, bool ka, ServiceContext &ctx, net::thread_pool &pool,
                const std::optional<AuthInfo> &auth);
+  // GET /mechanics/{id}/completed-jobs
+  net::awaitable<http::response<http::string_body>>
+  listCompletedJobs(MechanicId id, unsigned ver, bool ka, ServiceContext &ctx, net::thread_pool &pool,
+                    const std::optional<AuthInfo> &auth);
   // GET /mechanics/{id}/appointments
   net::awaitable<http::response<http::string_body>>
   listMechanicAppts(MechanicId id, unsigned ver, bool ka, ServiceContext &ctx, net::thread_pool &pool,

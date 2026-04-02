@@ -464,7 +464,7 @@ std::optional<UserRecord> DatabaseManager::getUserRecordByEmail(const std::strin
     }
 }
 
-bool DatabaseManager::updateUserRecord(UserId id, const UserUpdate &update)
+bool DatabaseManager::updateUser(UserId id, const UserUpdate &update)
 {
     try
     {
@@ -864,6 +864,49 @@ std::vector<JobRecord> DatabaseManager::listOpenJobsForMechanic(MechanicId mecha
     }
 }
 
+std::vector<JobRecord> DatabaseManager::listCompletedJobsForMechanic(MechanicId mechanicId)
+{
+    std::vector<JobRecord> results;
+    if (mechanicId <= 0)
+        return results;
+
+    try
+    {
+        ensureJobsSchema(db);
+
+        SQLite::Statement stmt(
+            db,
+            "SELECT id, appointmentId, mechanicId, customerId, vehicleId, stage, percentComplete, updatedAt, startedAt, completedAt "
+            "FROM jobs WHERE mechanicId = ? AND stage = ?");
+
+        stmt.bind(1, static_cast<int64_t>(mechanicId));
+        stmt.bind(2, static_cast<int>(JobStage::DONE));
+
+        while (stmt.executeStep())
+        {
+            JobRecord rec{};
+            rec.id = static_cast<JobId>(stmt.getColumn(0).getInt64());
+            rec.appointmentId = static_cast<AppointmentId>(stmt.getColumn(1).getInt64());
+            rec.mechanicId = static_cast<MechanicId>(stmt.getColumn(2).getInt64());
+            rec.customerId = static_cast<UserId>(stmt.getColumn(3).getInt64());
+            rec.vehicleId = static_cast<VehicleId>(stmt.getColumn(4).getInt64());
+            rec.stage = static_cast<JobStage>(stmt.getColumn(5).getInt());
+            rec.percentComplete = stmt.getColumn(6).getInt();
+            rec.updatedAt = stmt.getColumn(7).isNull() ? "" : stmt.getColumn(7).getText();
+            rec.startedAt = stmt.getColumn(8).isNull() ? "" : stmt.getColumn(8).getText();
+            rec.completedAt = stmt.getColumn(9).isNull() ? "" : stmt.getColumn(9).getText();
+
+            results.push_back(std::move(rec));
+        }
+
+        return results;
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("listCompletedJobsForMechanic failed: ") + e.what());
+    }
+}
+
 std::vector<JobRecord> DatabaseManager::listJobsForCustomer(UserId customerId)
 {
     std::vector<JobRecord> results;
@@ -1222,91 +1265,6 @@ bool DatabaseManager::updateMechanicProfile(MechanicId mechanicId, const Mechani
     catch (const SQLite::Exception &e)
     {
         throw std::runtime_error(std::string("updateMechanicProfile failed: ") + e.what());
-    }
-}
-
-bool DatabaseManager::setMechanicAvailability(MechanicId mechanicId, const std::vector<TimeSlot> &slots)
-{
-    if (mechanicId <= 0)
-        return false;
-
-    try
-    {
-        ensureMechanicAvailabilitySchema(db);
-
-        db.exec("BEGIN TRANSACTION");
-
-        SQLite::Statement clear(db, "DELETE FROM mechanic_availability WHERE mechanicId = ?");
-        clear.bind(1, static_cast<int64_t>(mechanicId));
-        clear.exec();
-
-        SQLite::Statement insert(
-            db,
-            "INSERT INTO mechanic_availability (mechanicId, start, end) VALUES (?, ?, ?)");
-
-        for (const auto &slot : slots)
-        {
-            insert.bind(1, static_cast<int64_t>(mechanicId));
-            insert.bind(2, slot.start);
-            insert.bind(3, slot.end);
-            insert.exec();
-            insert.reset();
-        }
-
-        db.exec("COMMIT");
-        return true;
-    }
-    catch (const SQLite::Exception &e)
-    {
-        try
-        {
-            db.exec("ROLLBACK");
-        }
-        catch (...)
-        {
-        }
-        throw std::runtime_error(std::string("setMechanicAvailability failed: ") + e.what());
-    }
-}
-
-std::vector<TimeSlot> DatabaseManager::getMechanicAvailability(MechanicId mechanicId, const DateRange &range)
-{
-    std::vector<TimeSlot> results;
-    if (mechanicId <= 0)
-        return results;
-
-    try
-    {
-        ensureMechanicAvailabilitySchema(db);
-
-        std::string sql = "SELECT start, end FROM mechanic_availability WHERE mechanicId = ?";
-        bool filter = !range.start.empty() && !range.end.empty();
-        if (filter)
-        {
-            sql += " AND start >= ? AND end <= ?";
-        }
-
-        SQLite::Statement stmt(db, sql);
-        stmt.bind(1, static_cast<int64_t>(mechanicId));
-        if (filter)
-        {
-            stmt.bind(2, range.start);
-            stmt.bind(3, range.end);
-        }
-
-        while (stmt.executeStep())
-        {
-            TimeSlot slot;
-            slot.start = stmt.getColumn(0).getText();
-            slot.end = stmt.getColumn(1).getText();
-            results.push_back(std::move(slot));
-        }
-
-        return results;
-    }
-    catch (const SQLite::Exception &e)
-    {
-        throw std::runtime_error(std::string("getMechanicAvailability failed: ") + e.what());
     }
 }
 
@@ -1715,13 +1673,6 @@ bool DatabaseManager::deleteReview(ReviewId reviewId)
     return stmt.exec() > 0;
 }
 
-// DEPRECATED: plaintext comparison – use AuthService::loginUser() instead.
-bool DatabaseManager::verifyLogin(const std::string &email, const std::string & /*password*/)
-{
-    (void)email;
-    return false;
-}
-
 bool DatabaseManager::emailExists(const std::string &email)
 {
     return getUserRecordByEmail(email).has_value();
@@ -1765,64 +1716,6 @@ bool DatabaseManager::updatePasswordHash(UserId userId, const std::string &newHa
         std::cerr << "Update Password Error: " << e.what() << std::endl;
         return false;
     }
-}
-
-std::vector<UserRecord> DatabaseManager::listAllUsers()
-{
-    std::vector<UserRecord> result;
-    try
-    {
-        SQLite::Statement query(db, "SELECT id, name, phone, email, password, role, createdAt FROM customers");
-        while (query.executeStep())
-        {
-            UserRecord u;
-            u.id = query.getColumn(0).getInt64();
-            u.name = query.getColumn(1).isNull() ? "" : query.getColumn(1).getText();
-            u.phone = query.getColumn(2).isNull() ? "" : query.getColumn(2).getText();
-            u.email = query.getColumn(3).getText();
-            u.passwordHash = query.getColumn(4).getText();
-            u.role = static_cast<UserRole>(query.getColumn(5).getInt());
-            u.createdAt = query.getColumn(6).getText();
-            result.push_back(std::move(u));
-        }
-    }
-    catch (std::exception &e)
-    {
-        std::cerr << "List All Users Error: " << e.what() << std::endl;
-    }
-    return result;
-}
-
-std::vector<UserRecord> DatabaseManager::listUsersByRole(UserRole role)
-{
-    std::vector<UserRecord> result;
-    try
-    {
-        SQLite::Statement query(db, "SELECT id, name, phone, email, password, role, createdAt FROM customers WHERE role = ?");
-        query.bind(1, static_cast<int>(role));
-        while (query.executeStep())
-        {
-            UserRecord u;
-            u.id = query.getColumn(0).getInt64();
-            u.name = query.getColumn(1).isNull() ? "" : query.getColumn(1).getText();
-            u.phone = query.getColumn(2).isNull() ? "" : query.getColumn(2).getText();
-            u.email = query.getColumn(3).getText();
-            u.passwordHash = query.getColumn(4).getText();
-            u.role = static_cast<UserRole>(query.getColumn(5).getInt());
-            u.createdAt = query.getColumn(6).getText();
-            result.push_back(std::move(u));
-        }
-    }
-    catch (std::exception &e)
-    {
-        std::cerr << "List Users By Role Error: " << e.what() << std::endl;
-    }
-    return result;
-}
-
-std::vector<MechanicRecord> DatabaseManager::listAllMechanics()
-{
-    return searchMechanics(MechanicSearchFilter{});
 }
 
 std::optional<MechanicRecord> DatabaseManager::getMechanicByEmail(const std::string &email)

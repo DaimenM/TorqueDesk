@@ -11,6 +11,7 @@
 #include <QListWidgetItem>
 #include <QLabel>
 #include <QPushButton>
+#include <QTabWidget>
 #include <QFrame>
 #include <QFont>
 #include <QJsonObject>
@@ -23,6 +24,8 @@ MyJobsPage::MyJobsPage(MechanicService *service, QWidget *parent)
 
     connect(m_service, &MechanicService::jobsLoaded,
             this, &MyJobsPage::onJobsLoaded);
+    connect(m_service, &MechanicService::completedJobsLoaded,
+            this, &MyJobsPage::onCompletedJobsLoaded);
     connect(m_service, &MechanicService::errorOccurred, this, [this](const QString &msg) {
         m_errorLabel->setText(msg);
         m_errorLabel->setVisible(true);
@@ -74,42 +77,76 @@ void MyJobsPage::buildUI()
     m_errorLabel->setContentsMargins(16, 4, 16, 4);
     root->addWidget(m_errorLabel);
 
-    auto *body = new QWidget(this);
-    auto *bodyLayout = new QVBoxLayout(body);
-    bodyLayout->setContentsMargins(16, 16, 16, 16);
+    // Tab widget
+    m_tabs = new QTabWidget(this);
 
-    m_emptyLabel = new QLabel(tr("No open jobs at the moment."), body);
-    m_emptyLabel->setAlignment(Qt::AlignCenter);
-    m_emptyLabel->setStyleSheet("color: grey;");
-    m_emptyLabel->setVisible(false);
-    bodyLayout->addWidget(m_emptyLabel);
+    // Open jobs tab
+    auto *openWidget = new QWidget(m_tabs);
+    auto *openLayout = new QVBoxLayout(openWidget);
+    openLayout->setContentsMargins(16, 16, 16, 16);
 
-    m_list = new QListWidget(body);
-    m_list->setAlternatingRowColors(true);
-    bodyLayout->addWidget(m_list, 1);
+    m_openEmptyLabel = new QLabel(tr("No open jobs at the moment."), openWidget);
+    m_openEmptyLabel->setAlignment(Qt::AlignCenter);
+    m_openEmptyLabel->setStyleSheet("color: grey;");
+    m_openEmptyLabel->setVisible(false);
+    openLayout->addWidget(m_openEmptyLabel);
 
-    root->addWidget(body, 1);
+    m_openList = new QListWidget(openWidget);
+    m_openList->setAlternatingRowColors(true);
+    openLayout->addWidget(m_openList, 1);
+
+    m_tabs->addTab(openWidget, tr("Open Jobs"));
+
+    // Completed jobs tab
+    auto *completedWidget = new QWidget(m_tabs);
+    auto *completedLayout = new QVBoxLayout(completedWidget);
+    completedLayout->setContentsMargins(16, 16, 16, 16);
+
+    m_completedEmptyLabel = new QLabel(tr("No completed jobs yet."), completedWidget);
+    m_completedEmptyLabel->setAlignment(Qt::AlignCenter);
+    m_completedEmptyLabel->setStyleSheet("color: grey;");
+    m_completedEmptyLabel->setVisible(false);
+    completedLayout->addWidget(m_completedEmptyLabel);
+
+    m_completedList = new QListWidget(completedWidget);
+    m_completedList->setAlternatingRowColors(true);
+    completedLayout->addWidget(m_completedList, 1);
+
+    m_tabs->addTab(completedWidget, tr("Completed Jobs"));
+
+    root->addWidget(m_tabs, 1);
 
     connect(m_backButton, &QPushButton::clicked, this, &MyJobsPage::backRequested);
-    connect(m_list, &QListWidget::itemClicked, this, &MyJobsPage::onItemClicked);
+    connect(m_openList, &QListWidget::itemClicked, this, &MyJobsPage::onItemClicked);
+    connect(m_completedList, &QListWidget::itemClicked, this, &MyJobsPage::onItemClicked);
+    connect(m_tabs, &QTabWidget::currentChanged, this, &MyJobsPage::onTabChanged);
 }
 
 void MyJobsPage::loadJobs()
 {
     if (m_mechanicId <= 0) return;
-    m_list->clear();
-    m_emptyLabel->setVisible(false);
+    m_openList->clear();
+    m_completedList->clear();
+    m_openEmptyLabel->setVisible(false);
+    m_completedEmptyLabel->setVisible(false);
     m_errorLabel->setVisible(false);
 
     m_service->loadJobs(m_mechanicId);
+    m_service->loadCompletedJobs(m_mechanicId);
 }
 
-void MyJobsPage::onJobsLoaded(const QJsonArray &jobs)
+void MyJobsPage::onTabChanged(int index)
 {
-    m_list->clear();
+    Q_UNUSED(index);
+    // Data is already loaded; nothing to do
+}
+
+void MyJobsPage::populateList(QListWidget *list, QLabel *emptyLabel, const QJsonArray &jobs, bool completed)
+{
+    list->clear();
 
     if (jobs.isEmpty()) {
-        m_emptyLabel->setVisible(true);
+        emptyLabel->setVisible(true);
         return;
     }
 
@@ -121,12 +158,28 @@ void MyJobsPage::onJobsLoaded(const QJsonArray &jobs)
         const QString stage   = j["currentStage"].toString();
         const int    pct      = j["percentComplete"].toInt();
 
-        auto *item = new QListWidgetItem(m_list);
-        item->setText(QString("Job #%1  |  %2  |  %3  |  %4 (%5%)")
-                          .arg(jobId).arg(customer).arg(vehicle).arg(stage).arg(pct));
+        auto *item = new QListWidgetItem(list);
+        if (completed) {
+            const QString completedAt = j["completedAt"].toString();
+            item->setText(QString("Job #%1  |  %2  |  %3  |  Completed %4")
+                              .arg(jobId).arg(customer).arg(vehicle).arg(completedAt));
+        } else {
+            item->setText(QString("Job #%1  |  %2  |  %3  |  %4 (%5%)")
+                              .arg(jobId).arg(customer).arg(vehicle).arg(stage).arg(pct));
+        }
         item->setData(Qt::UserRole, jobId);
-        m_list->addItem(item);
+        list->addItem(item);
     }
+}
+
+void MyJobsPage::onJobsLoaded(const QJsonArray &jobs)
+{
+    populateList(m_openList, m_openEmptyLabel, jobs, false);
+}
+
+void MyJobsPage::onCompletedJobsLoaded(const QJsonArray &jobs)
+{
+    populateList(m_completedList, m_completedEmptyLabel, jobs, true);
 }
 
 void MyJobsPage::onItemClicked(QListWidgetItem *item)

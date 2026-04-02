@@ -29,6 +29,7 @@ public:
     // ---- Jobs ----
 
     void loadJobs(UserId mechanicId);
+    void loadCompletedJobs(UserId mechanicId);
     void loadJobDetail(JobId jobId);
     void updateJobStage(JobId jobId, UserId mechanicId, JobStage stage, int percentComplete, const QString &note);
     void completeJob(JobId jobId, UserId mechanicId, const QString &note);
@@ -43,6 +44,7 @@ signals:
 
     // Jobs
     void jobsLoaded(const QJsonArray &jobs);
+    void completedJobsLoaded(const QJsonArray &jobs);
     void jobLoaded(const QJsonObject &job);
     void stageUpdated();
     void jobCompleted();
@@ -58,6 +60,7 @@ private slots:
     void onProposeAppointmentReply();
 
     void onLoadJobsReply();
+    void onLoadCompletedJobsReply();
     void onLoadJobDetailReply();
     void onUpdateJobStageReply();
     void onCompleteJobReply();

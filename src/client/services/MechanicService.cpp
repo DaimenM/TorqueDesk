@@ -218,6 +218,13 @@ void MechanicService::loadJobs(UserId mechanicId)
     connect(reply, &QNetworkReply::finished, this, &MechanicService::onLoadJobsReply);
 }
 
+void MechanicService::loadCompletedJobs(UserId mechanicId)
+{
+    QNetworkReply *reply = m_network->get(
+        QString("/mechanics/%1/completed-jobs").arg(mechanicId));
+    connect(reply, &QNetworkReply::finished, this, &MechanicService::onLoadCompletedJobsReply);
+}
+
 void MechanicService::loadJobDetail(JobId jobId)
 {
     QNetworkReply *reply = m_network->get(QString("/jobs/%1").arg(static_cast<qint64>(jobId)));
@@ -269,6 +276,25 @@ void MechanicService::onLoadJobsReply()
     }
 
     emit jobsLoaded(QJsonDocument::fromJson(body).array());
+}
+
+void MechanicService::onLoadCompletedJobsReply()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply)
+        return;
+    reply->deleteLater();
+
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
+
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
+        emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to load completed jobs.")));
+        return;
+    }
+
+    emit completedJobsLoaded(QJsonDocument::fromJson(body).array());
 }
 
 void MechanicService::onLoadJobDetailReply()

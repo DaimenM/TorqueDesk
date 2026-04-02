@@ -438,6 +438,43 @@ std::vector<JobDTO> MechanicService::listOpenJobs(MechanicId mechanicId)
     return cards;
 }
 
+std::vector<JobDTO> MechanicService::listCompletedJobs(MechanicId mechanicId)
+{
+    auto jobs = db.listCompletedJobsForMechanic(mechanicId);
+
+    std::vector<JobDTO> cards;
+    for (const auto &job : jobs)
+    {
+        JobDTO card;
+        card.jobId = job.id;
+        card.customerId = job.customerId;
+        card.mechanicId = job.mechanicId;
+        card.appointmentId = job.appointmentId;
+
+        auto customer = db.getUserRecordById(job.customerId);
+        if (customer.has_value())
+        {
+            card.customerName = customer->name;
+        }
+
+        auto vehicle = db.getVehicleById(job.vehicleId);
+        if (vehicle.has_value())
+        {
+            card.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
+        }
+
+        card.currentStage = job.stage;
+        card.percentComplete = job.percentComplete;
+        card.startedAt = job.startedAt;
+        card.completedAt = job.completedAt;
+        card.isBlocked = false;
+
+        cards.push_back(card);
+    }
+
+    return cards;
+}
+
 JobDTO MechanicService::getJob(JobId jobId)
 {
     auto job = db.getJobById(jobId);

@@ -55,6 +55,8 @@ public:
     JobId startJobFromAppointment(MechanicId mechanicId, AppointmentId appointmentId);
     /// @brief List all open (non-complete) jobs for a mechanic.
     std::vector<JobDTO> listOpenJobs(MechanicId mechanicId);
+    /// @brief List all completed jobs for a mechanic.
+    std::vector<JobDTO> listCompletedJobs(MechanicId mechanicId);
     /// @brief Get full job details including notes.
     JobDTO getJob(JobId jobId);
     /// @brief Advance a job to a new stage with progress and optional note.

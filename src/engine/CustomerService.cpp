@@ -462,7 +462,7 @@ bool CustomerService::updateCustomerProfile(UserId id, CustomerProfileUpdate &up
 		recUpdate.email = update.email;
 	if (update.phone.has_value())
 		recUpdate.phone = update.phone;
-	return db->updateUserRecord(id, recUpdate);
+	return db->updateUser(id, recUpdate);
 }
 
 bool CustomerService::deleteCustomerProfile(UserId customerId)
