@@ -20,15 +20,15 @@ std::vector<ConversationDTO> ChatService::listConversations(UserId userId)
         ConversationDTO dto;
         dto.id = conv.id;
 
-        // Determine the other participant
+        // get the other participant id
         UserId otherId = (conv.participantA == userId) ? conv.participantB : conv.participantA;
         dto.participantId = otherId;
 
-        // Resolve display name
+        // load participant name
         auto otherUser = db_->getUserRecordById(otherId);
         dto.participantName = otherUser ? otherUser->name : "Unknown";
 
-        // Get last message preview
+        // load last message preview if present
         auto lastMsg = db_->getLastMessage(conv.id);
         if (lastMsg)
         {
@@ -53,15 +53,15 @@ ConversationThreadDTO ChatService::getThread(ConversationId conversationId, User
     ConversationThreadDTO thread;
     thread.conversationId = conversationId;
 
-    // Resolve the other participant's name for the header
+    // set header name for the other participant
     UserId otherId = (conv->participantA == requestingUserId) ? conv->participantB : conv->participantA;
     auto otherUser = db_->getUserRecordById(otherId);
     thread.participantsName = otherUser ? otherUser->name : "Unknown";
 
-    // Load messages and enrich with sender names
+    // load messages for this conversation
     auto messages = db_->listMessagesForConversation(conversationId);
 
-    // Cache user names (only two participants in a conversation)
+    // cache sender names while iterating
     std::unordered_map<UserId, std::string> nameCache;
     for (const auto &msg : messages)
     {
@@ -72,7 +72,7 @@ ConversationThreadDTO ChatService::getThread(ConversationId conversationId, User
         mdto.createdAt = msg.createdAt;
         mdto.isOwn = (msg.senderId == requestingUserId);
 
-        // Resolve sender name with cache
+        // reuse sender name if we already looked it up
         auto it = nameCache.find(msg.senderId);
         if (it != nameCache.end())
         {
@@ -101,7 +101,7 @@ MessageId ChatService::sendMessage(ConversationId conversationId, UserId senderI
 
 ConversationId ChatService::startConversation(UserId senderId, UserId recipientId, const std::string &content)
 {
-    // Find or create the conversation
+    // use existing conversation if found
     auto existing = db_->findConversation(senderId, recipientId);
     ConversationId convId;
     if (existing)
@@ -113,7 +113,7 @@ ConversationId ChatService::startConversation(UserId senderId, UserId recipientI
         convId = db_->createConversation(senderId, recipientId);
     }
 
-    // Send the initial message
+    // create the first message
     db_->createMessage(convId, senderId, content);
     return convId;
 }

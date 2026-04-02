@@ -86,6 +86,7 @@ private:
 	QLabel *detailStatusLabel_ = nullptr;
 	QLabel *vehicleValueLabel_ = nullptr;
 	QLabel *mechanicValueLabel_ = nullptr;
+	QLabel *scheduledValueLabel_ = nullptr;
 	QLabel *startedValueLabel_ = nullptr;
 	QLabel *progressValueLabel_ = nullptr;
 	QWidget *rescheduleSection_ = nullptr;

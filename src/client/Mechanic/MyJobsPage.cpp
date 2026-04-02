@@ -3,6 +3,7 @@
 //
 
 #include "MyJobsPage.h"
+#include "../services/DateTimeUtils.h"
 #include "../services/MechanicService.h"
 
 #include <QVBoxLayout>
@@ -16,6 +17,27 @@
 #include <QFont>
 #include <QJsonObject>
 #include <QJsonArray>
+
+namespace
+{
+    QString stageToDisplayName(const QString &value)
+    {
+        const QString normalized = value.trimmed().toUpper();
+        if (normalized == QStringLiteral("RECEIVED"))
+            return QObject::tr("Awaiting drop-off");
+        if (normalized == QStringLiteral("DIAGNOSTICS"))
+            return QObject::tr("Diagnostics");
+        if (normalized == QStringLiteral("PARTS"))
+            return QObject::tr("Parts");
+        if (normalized == QStringLiteral("REPAIR"))
+            return QObject::tr("Repair");
+        if (normalized == QStringLiteral("QA"))
+            return QObject::tr("QA");
+        if (normalized == QStringLiteral("DONE"))
+            return QObject::tr("Done");
+        return value;
+    }
+}
 
 MyJobsPage::MyJobsPage(MechanicService *service, QWidget *parent)
     : QWidget(parent), m_service(service)
@@ -155,12 +177,12 @@ void MyJobsPage::populateList(QListWidget *list, QLabel *emptyLabel, const QJson
         const int    jobId    = j["jobId"].toInt();
         const QString vehicle = j["vehicleDescription"].toString(tr("Unknown vehicle"));
         const QString customer= j["customerName"].toString(tr("Unknown"));
-        const QString stage   = j["currentStage"].toString();
+        const QString stage   = stageToDisplayName(j["currentStage"].toString());
         const int    pct      = j["percentComplete"].toInt();
 
         auto *item = new QListWidgetItem(list);
         if (completed) {
-            const QString completedAt = j["completedAt"].toString();
+            const QString completedAt = DateTimeUtils::formatIsoDateTime(j["completedAt"].toString(), tr("N/A"));
             item->setText(QString("Job #%1  |  %2  |  %3  |  Completed %4")
                               .arg(jobId).arg(customer).arg(vehicle).arg(completedAt));
         } else {

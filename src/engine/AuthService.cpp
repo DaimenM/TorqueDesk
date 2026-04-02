@@ -40,12 +40,14 @@ AuthenticatedUserDTO AuthService::registerUser(const std::string &fullName,
                                                const std::string &plaintextPassword,
                                                UserRole role)
 {
+    // fail fast on obvious input issues
     if (fullName.empty())
         throw std::invalid_argument("Name is required");
     if (email.empty())
         throw std::invalid_argument("Email is required");
     if (plaintextPassword.size() < 8)
         throw std::invalid_argument("Password must be at least 8 characters");
+    // prevent duplicate identities before doing expensive hash work
     if (db_.emailExists(email))
         throw std::invalid_argument("Email is already registered");
 
@@ -71,9 +73,11 @@ std::optional<AuthenticatedUserDTO> AuthService::loginUser(const std::string &em
 {
     // look up user by email, verify hash
     auto user = db_.getUserRecordByEmail(email);
+    // return nullopt so caller can map this to a generic auth failure
     if (!user.has_value())
         return std::nullopt;
 
+    // avoid leaking whether email exists or password failed
     if (!verifyPassword(plaintextPassword, user->passwordHash))
         return std::nullopt;
 

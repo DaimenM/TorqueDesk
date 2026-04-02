@@ -382,13 +382,8 @@ JobId MechanicService::startJobFromAppointment(MechanicId mechanicId, Appointmen
         // transition appointment to IN_PROGRESS once job starts
         db.updateAppointmentStatus(appointmentId, AppointmentStatus::IN_PROGRESS);
 
-        auto stages = buildDefaultStages();
-        ;
-        if (!stages.empty())
-        {
-            db.updateJobStage(jobid, stages[0], 0);
-            db.addJobNote(jobid, "update", "Job started");
-        }
+        // Keep the initial RECEIVED stage until the mechanic explicitly advances it.
+        db.addJobNote(jobid, "update", "Work order opened; awaiting vehicle drop-off");
 
         db.commit();
         return jobid;

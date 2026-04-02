@@ -3,6 +3,7 @@
 //
 
 #include "MyAppointmentsPage.h"
+#include "../services/DateTimeUtils.h"
 #include "../services/MechanicService.h"
 
 #include <QVBoxLayout>
@@ -247,11 +248,12 @@ void MyAppointmentsPage::onAppointmentsLoaded(const QJsonArray &appts)
         const QString vehicle = a["vehicleDescription"].toString(tr("Unknown vehicle"));
         const QString symptoms = a["symptoms"].toString();
         const QString scheduledAt = a["scheduledAt"].toString();
+        const QString scheduledAtDisplay = DateTimeUtils::formatIsoDateTime(scheduledAt, tr("N/A"));
         const QString statusStr = a["status"].toString();
         const QString normalizedStatus = statusStr.trimmed().toUpper();
 
         auto *item = new QListWidgetItem(m_list);
-        item->setText(QString("%1  |  %2  |  %3  |  %4").arg(customer, vehicle, scheduledAt, statusStr));
+        item->setText(QString("%1  |  %2  |  %3  |  %4").arg(customer, vehicle, scheduledAtDisplay, statusStr));
         item->setData(Qt::UserRole + 0, id);
         item->setData(Qt::UserRole + 1, customer);
         item->setData(Qt::UserRole + 2, vehicle);
@@ -300,7 +302,7 @@ void MyAppointmentsPage::showDetail(const QString &appointmentId,
     m_detailCustomer->setText(customerName);
     m_detailVehicle->setText(vehicle);
     m_detailSymptoms->setText(symptoms.isEmpty() ? tr("N/A") : symptoms);
-    m_detailScheduled->setText(scheduledAt);
+    m_detailScheduled->setText(DateTimeUtils::formatIsoDateTime(scheduledAt, tr("N/A")));
     m_detailStatus->setText(status);
     m_proposedTimeInput->setText(scheduledAt);
     m_proposalNoteInput->clear();

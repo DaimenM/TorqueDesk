@@ -91,7 +91,7 @@ std::vector<VehicleDTO> CustomerService::listVehicles(UserId customerId)
 		throw std::runtime_error("Customer not found.");
 	}
 
-	// This check must happen for all functions before we proceed with the rest of the function
+	// ensure caller is a valid customer
 	auto user = db->getUserRecordById(customerId);
 	if (!user.has_value())
 	{
@@ -128,7 +128,7 @@ bool CustomerService::updateVehicle(VehicleId vehicleId, const VehicleUpdate &up
 	{
 		return false;
 	}
-	// This check must happen for all functions before we proceed with the rest of the function
+	// ensure vehicle exists and belongs to this customer
 	auto vehicle = db->getVehicleById(vehicleId);
 	if (!vehicle.has_value())
 	{
@@ -174,7 +174,7 @@ std::vector<MechanicMatch> CustomerService::findMatchingMechanics(UserId custome
 	std::vector<MechanicMatch> matches;
 	matches.reserve(candidates.size());
 
-	// score each candidate via rating engine
+	// score each mechanic candidate
 	for (const auto &m : candidates)
 	{
 		MechanicMatch match{};
@@ -184,7 +184,7 @@ std::vector<MechanicMatch> CustomerService::findMatchingMechanics(UserId custome
 		matches.push_back(std::move(match));
 	}
 
-	// sort by score descending
+	// sort highest score first
 	std::sort(matches.begin(), matches.end(),
 						[](const MechanicMatch &a, const MechanicMatch &b)
 						{
@@ -234,7 +234,7 @@ PriceEstimate CustomerService::requestEstimate(MechanicId mechanicId, SymptomFor
 	}
 
 	PriceEstimate estimate{};
-	// round hourly rate to integer for labor cost
+	// round hourly rate for labor estimate
 	int labor = mechanic->hourlyRate > 0.0 ? static_cast<int>(std::lround(mechanic->hourlyRate)) : 0;
 	estimate.laborCost = labor;
 	estimate.partsCost = 0;
@@ -269,7 +269,7 @@ JobDTO CustomerService::getJobStatus(JobId jobId)
 	dto.startedAt = job->startedAt;
 	dto.completedAt = job->completedAt;
 
-	// Load the notes log
+	// load job notes
 	auto noteRecords = db->listJobNotes(job->id);
 	for (const auto &nr : noteRecords)
 	{
@@ -317,7 +317,7 @@ void CustomerService::unsubscribeFromJobUpdates(SubscriptionId subscriptionId)
 	{
 		throw std::invalid_argument("unsubscribeFromJobUpdates: invalid subscriptionId");
 	}
-	// No-op: subscription storage not implemented in current engine.
+	// no-op subscription storage is not implemented
 }
 
 // =====================================================================
@@ -329,7 +329,7 @@ bool CustomerService::userExists(UserId userId)
 	return db->getUserRecordById(userId).has_value();
 }
 
-// TODO: Implement ownership check — verify customerId owns vehicleId
+// todo verify customer owns vehicle
 bool CustomerService::vehicleExists(VehicleId vehicleId)
 {
 	return db->getVehicleById(vehicleId).has_value();
@@ -348,7 +348,7 @@ bool CustomerService::validateVehicleOwnership(UserId customerId, VehicleId vehi
 	}
 }
 
-// TODO: Implement form ownership check — verify customerId owns formId
+// todo verify customer owns symptom form
 bool CustomerService::validateFormOwnership(UserId customerId, SymptomFormId formId)
 {
 	return db->validateFormOwnership(formId, customerId);
@@ -359,24 +359,17 @@ bool CustomerService::formExists(SymptomFormId formId)
 	return db->getSymptomFormById(formId).has_value();
 }
 
-// TODO: Implement review eligibility check
+// todo implement review eligibility
 bool CustomerService::canReviewJob(UserId customerId, JobId jobId)
 {
-	// TODO: Implement — return true if customer completed the job and hasn't reviewed yet
+	// todo return true when job is completed and not yet reviewed
 	return false;
 }
 
-// TODO: Implement candidate mechanic loading based on symptom form and filters
+// todo load mechanic candidates from form and filters
 std::vector<MechanicRecord> CustomerService::loadCandidateMechanics(const SymptomFormDTO &form, const MechanicSearchFilter &filters)
 {
-	// TODO: Implement — query DB for mechanics matching the form/filters
-	return {};
-}
-
-// TODO: Implement scoring and ranking of candidate mechanics
-std::vector<MechanicMatch> CustomerService::scoreAndRank(const std::vector<MechanicRecord> &candidates, const SymptomFormDTO &form)
-{
-	// TODO: Implement — use ratingEngine/profitabilityEngine to score and sort candidates
+	// todo query matching mechanics
 	return {};
 }
 
@@ -387,7 +380,7 @@ std::vector<MechanicMatch> CustomerService::scoreAndRank(const std::vector<Mecha
 std::string CustomerService::hashPassword(const std::string &plaintext)
 {
 	char hash[crypto_pwhash_STRBYTES];
-	// Argon2id with interactive cost params
+	// hash with argon2id interactive settings
 	if (crypto_pwhash_str(hash,
 												plaintext.c_str(), plaintext.size(),
 												crypto_pwhash_OPSLIMIT_INTERACTIVE,
@@ -398,7 +391,7 @@ std::string CustomerService::hashPassword(const std::string &plaintext)
 	return std::string(hash);
 }
 
-// TODO: Implement customer profile creation
+// todo refine profile creation flow
 AuthenticatedUserDTO CustomerService::createCustomerProfile(const CustomerCreate &profile)
 {
 	if (!validator.validateCustomerProfile(profile))
@@ -428,7 +421,7 @@ AuthenticatedUserDTO CustomerService::createCustomerProfile(const CustomerCreate
 	return authUser;
 }
 
-// TODO: Implement get customer profile
+// todo expand profile mapping if new fields are added
 CustomerDTO CustomerService::getCustomerProfile(UserId customerId)
 {
 	if (customerId <= 0)
@@ -449,7 +442,7 @@ CustomerDTO CustomerService::getCustomerProfile(UserId customerId)
 	return dto;
 }
 
-// TODO: Implement customer profile update
+// todo support more update rules when policy is finalized
 bool CustomerService::updateCustomerProfile(UserId id, CustomerProfileUpdate &update)
 {
 
@@ -484,7 +477,7 @@ bool CustomerService::updateCustomerPasswordHash(UserId customerId, const std::s
 //  Symptom Form Management stubs
 // =====================================================================
 
-// TODO: Implement symptom form creation
+// todo add richer symptom form validation rules
 SymptomFormId CustomerService::createSymptomForm(const SymptomFormCreate &form)
 {
 	if (!userExists(form.customerId))
@@ -501,7 +494,7 @@ SymptomFormId CustomerService::createSymptomForm(const SymptomFormCreate &form)
 	return db->createSymptomForm(rec);
 }
 
-// TODO: Implement get single symptom form
+// todo include related entities if ui needs them
 SymptomFormDTO CustomerService::getSymptomForm(SymptomFormId formId)
 {
 	if (!formExists(formId))
@@ -522,7 +515,7 @@ SymptomFormDTO CustomerService::getSymptomForm(SymptomFormId formId)
 	return dto;
 }
 
-// TODO: Implement list symptom forms for customer
+// todo add filter options for symptom forms
 std::vector<SymptomFormDTO> CustomerService::listSymptomForms(UserId customerId)
 {
 	if (!userExists(customerId))
@@ -544,7 +537,7 @@ std::vector<SymptomFormDTO> CustomerService::listSymptomForms(UserId customerId)
 	return dtos;
 }
 
-// TODO: Implement symptom form update
+// todo support partial update audit trail
 bool CustomerService::updateSymptomForm(SymptomFormId formId, const SymptomFormUpdate &updates)
 {
 	if (!formExists(formId))
@@ -557,7 +550,7 @@ bool CustomerService::updateSymptomForm(SymptomFormId formId, const SymptomFormU
 	return db->updateSymptomForm(formId, updates);
 }
 
-// TODO: Implement symptom form deletion
+// todo add ownership enforcement before deletion
 bool CustomerService::deleteSymptomForm(SymptomFormId formId)
 {
 	if (!formExists(formId))
@@ -773,7 +766,34 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
 				targetStatus == AppointmentStatus::SCHEDULED)
 		{
-			return db->updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
+			db->beginTransaction();
+			try
+			{
+				if (scheduledAt.has_value() && !scheduledAt->empty())
+				{
+					const bool updatedTime = db->updateAppointmentScheduledAt(appointmentId, *scheduledAt);
+					if (!updatedTime)
+					{
+						db->rollback();
+						return false;
+					}
+				}
+
+				const bool updatedStatus = db->updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
+				if (!updatedStatus)
+				{
+					db->rollback();
+					return false;
+				}
+
+				db->commit();
+				return true;
+			}
+			catch (...)
+			{
+				db->rollback();
+				throw;
+			}
 		}
 
 		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
@@ -827,7 +847,34 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 	if ((currentStatus == AppointmentStatus::REQUESTED || currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
 			targetStatus == AppointmentStatus::SCHEDULED)
 	{
-		return db->updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
+		db->beginTransaction();
+		try
+		{
+			if (scheduledAt.has_value() && !scheduledAt->empty())
+			{
+				const bool updatedTime = db->updateAppointmentScheduledAt(appointmentId, *scheduledAt);
+				if (!updatedTime)
+				{
+					db->rollback();
+					return false;
+				}
+			}
+
+			const bool updatedStatus = db->updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
+			if (!updatedStatus)
+			{
+				db->rollback();
+				return false;
+			}
+
+			db->commit();
+			return true;
+		}
+		catch (...)
+		{
+			db->rollback();
+			throw;
+		}
 	}
 
 	if ((currentStatus == AppointmentStatus::REQUESTED ||
@@ -886,7 +933,7 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 //  Review Management stubs
 // =====================================================================
 
-// TODO: Implement review submission
+// todo enforce one review per completed job
 ReviewId CustomerService::submitReview(const ReviewCreate &review)
 {
 	if (!validator.validateReview(review))
@@ -901,7 +948,7 @@ ReviewId CustomerService::submitReview(const ReviewCreate &review)
 	return id;
 }
 
-// TODO: Implement list reviews by customer
+// todo support review pagination
 std::vector<ReviewDTO> CustomerService::listMyReviews(UserId customerId)
 {
 	if (customerId <= 0)
@@ -924,7 +971,7 @@ std::vector<ReviewDTO> CustomerService::listMyReviews(UserId customerId)
 	return dtos;
 }
 
-// TODO: Implement review deletion
+// todo require ownership checks for deletion
 bool CustomerService::deleteMyReview(ReviewId reviewId)
 {
 	if (reviewId < 0)

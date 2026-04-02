@@ -1,6 +1,7 @@
 #include "JobTrackingPage.h"
 
 #include "../api/TorqueNetworkManager.h"
+#include "../services/DateTimeUtils.h"
 #include "../services/CustomerService.h"
 
 #include <QByteArray>
@@ -268,11 +269,13 @@ QWidget *JobTrackingPage::buildDetailView()
 	auto *infoForm = new QFormLayout();
 	vehicleValueLabel_ = new QLabel(tr("-"), page);
 	mechanicValueLabel_ = new QLabel(tr("-"), page);
+	scheduledValueLabel_ = new QLabel(tr("-"), page);
 	startedValueLabel_ = new QLabel(tr("-"), page);
 	progressValueLabel_ = new QLabel(tr("-"), page);
 	infoForm->addRow(tr("Vehicle"), vehicleValueLabel_);
 	infoForm->addRow(tr("Mechanic"), mechanicValueLabel_);
-	infoForm->addRow(tr("Started"), startedValueLabel_);
+	infoForm->addRow(tr("Scheduled"), scheduledValueLabel_);
+	infoForm->addRow(tr("Work order opened"), startedValueLabel_);
 	infoForm->addRow(tr("Progress"), progressValueLabel_);
 	layout->addLayout(infoForm);
 
@@ -343,7 +346,7 @@ QWidget *JobTrackingPage::buildProgressTracker()
 	labelRow->setSpacing(8);
 
 	const QStringList labels{
-			tr("Received"), tr("Diagnostics"), tr("Parts"), tr("Repair"), tr("QA"), tr("Done")};
+			tr("Awaiting drop-off"), tr("Diagnostics"), tr("Parts"), tr("Repair"), tr("QA"), tr("Done")};
 
 	stageCircles_.clear();
 	stageLines_.clear();
@@ -358,7 +361,7 @@ QWidget *JobTrackingPage::buildProgressTracker()
 
 		auto *label = new QLabel(labels[i], widget);
 		label->setAlignment(Qt::AlignCenter);
-		label->setMinimumWidth(72);
+		label->setMinimumWidth(96);
 		label->setStyleSheet("color: #666;");
 		labelRow->addWidget(label);
 
@@ -661,6 +664,7 @@ void JobTrackingPage::loadJobDetail(JobId jobId, AppointmentId appointmentId)
 	detailStatusLabel_->setVisible(false);
 	vehicleValueLabel_->setText(tr("Loading..."));
 	mechanicValueLabel_->setText(tr("Loading..."));
+	scheduledValueLabel_->setText(tr("Loading..."));
 	startedValueLabel_->setText(tr("Loading..."));
 	progressValueLabel_->setText(tr("Loading..."));
 	activityLogList_->clear();
@@ -739,12 +743,14 @@ void JobTrackingPage::renderJobDetail()
 
 	const QString vehicle = currentJob_.value("vehicleDescription").toString(currentAppointment_.value("vehicleDescription").toString(tr("N/A")));
 	const QString mechanic = currentAppointment_.value("mechanicName").toString(tr("N/A"));
-	const QString started = currentJob_.value("startedAt").toString(currentAppointment_.value("scheduledAt").toString(tr("N/A")));
+	const QString scheduled = DateTimeUtils::formatIsoDateTime(currentAppointment_.value("scheduledAt").toString(), tr("N/A"));
+	const QString started = DateTimeUtils::formatIsoDateTime(currentJob_.value("startedAt").toString(), tr("N/A"));
 	const int progress = currentJob_.value("percentComplete").toInt();
 	const QString stage = currentJob_.value("currentStage").toString(QStringLiteral("RECEIVED"));
 
 	vehicleValueLabel_->setText(vehicle);
 	mechanicValueLabel_->setText(mechanic);
+	scheduledValueLabel_->setText(scheduled);
 	startedValueLabel_->setText(started);
 	progressValueLabel_->setText(QString("%1%").arg(progress));
 	updateProgressTracker(stageToIndex(stage));
@@ -754,9 +760,10 @@ void JobTrackingPage::renderJobDetail()
 	for (const QJsonValue &value : notes)
 	{
 		const QJsonObject note = value.toObject();
+		const QString createdAtDisplay = DateTimeUtils::formatIsoDateTime(note.value("createdAt").toString(), tr("N/A"));
 		activityLogList_->addItem(
 				QString("[%1] %2: %3")
-						.arg(note.value("createdAt").toString())
+						.arg(createdAtDisplay)
 						.arg(note.value("type").toString())
 						.arg(note.value("text").toString()));
 	}
@@ -768,8 +775,9 @@ void JobTrackingPage::renderJobDetail()
 	const QString appointmentStatus = currentAppointment_.value("status").toString().trimmed().toUpper();
 	if (appointmentStatus == QStringLiteral("RESCHEDULE_PROPOSED"))
 	{
+		const QString proposedDisplay = DateTimeUtils::formatIsoDateTime(currentAppointment_.value("scheduledAt").toString(), tr("N/A"));
 		rescheduleTimeLabel_->setText(
-				tr("Proposed time: %1").arg(currentAppointment_.value("scheduledAt").toString()));
+				tr("Proposed time: %1").arg(proposedDisplay));
 		rescheduleNoteLabel_->setText(tr("See Messages for mechanic note."));
 		rescheduleButton_->setVisible(true);
 		setRescheduleSectionVisible(true);
@@ -849,7 +857,7 @@ QString JobTrackingPage::stageToDisplay(const QString &stage) const
 {
 	const QString normalized = stage.trimmed().toUpper();
 	if (normalized == QStringLiteral("RECEIVED"))
-		return tr("Received");
+		return tr("Awaiting drop-off");
 	if (normalized == QStringLiteral("DIAGNOSTICS"))
 		return tr("Diagnostics");
 	if (normalized == QStringLiteral("PARTS"))
@@ -1040,7 +1048,7 @@ void JobTrackingPage::handleFormItemClicked(QListWidgetItem *item)
 	}
 
 	const QJsonObject appointment = payloadDoc.object();
-	const QString proposedTime = appointment.value("scheduledAt").toString(tr("N/A"));
+	const QString proposedTime = DateTimeUtils::formatIsoDateTime(appointment.value("scheduledAt").toString(), tr("N/A"));
 
 	QMessageBox prompt(this);
 	prompt.setIcon(QMessageBox::Question);

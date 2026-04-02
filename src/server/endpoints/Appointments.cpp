@@ -386,7 +386,7 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
             if (!acceptedAt.empty())
               message += " at " + acceptedAt;
             if (startJobRes.ok && !startJobRes.alreadyExists)
-              message += ". Job started";
+              message += ". Work order opened and awaiting vehicle drop-off";
             else if (startJobRes.alreadyExists)
               message += ". Job already existed";
             message += ".";
@@ -514,5 +514,5 @@ AppointmentsHandler::startJob(AppointmentId id, const http::request<http::string
                                      "Could not start job from appointment", ver, ka);
 
   co_return http_utils::make_json_response(http::status::ok,
-                                           json{{"message", "Job started successfully"}}, ver, ka);
+                                           json{{"message", "Work order opened and awaiting vehicle drop-off"}}, ver, ka);
 }

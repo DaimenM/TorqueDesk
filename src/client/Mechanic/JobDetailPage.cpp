@@ -3,6 +3,7 @@
 //
 
 #include "JobDetailPage.h"
+#include "../services/DateTimeUtils.h"
 #include "../services/MechanicService.h"
 
 #include <QVBoxLayout>
@@ -22,6 +23,44 @@
 
 namespace
 {
+    int percentCompleteForStage(JobStage stage)
+    {
+        switch (stage)
+        {
+        case JobStage::RECEIVED:
+            return 0;
+        case JobStage::DIAGNOSTICS:
+            return 20;
+        case JobStage::PARTS:
+            return 40;
+        case JobStage::REPAIR:
+            return 60;
+        case JobStage::QA:
+            return 80;
+        case JobStage::DONE:
+            return 100;
+        }
+        return 0;
+    }
+
+    QString jobStageToDisplayName(const QString &value)
+    {
+        const QString normalized = value.trimmed().toUpper();
+        if (normalized == QStringLiteral("RECEIVED"))
+            return QObject::tr("Awaiting vehicle drop-off");
+        if (normalized == QStringLiteral("DIAGNOSTICS"))
+            return QObject::tr("Diagnostics");
+        if (normalized == QStringLiteral("PARTS"))
+            return QObject::tr("Parts");
+        if (normalized == QStringLiteral("REPAIR"))
+            return QObject::tr("Repair");
+        if (normalized == QStringLiteral("QA"))
+            return QObject::tr("QA");
+        if (normalized == QStringLiteral("DONE"))
+            return QObject::tr("Done");
+        return value;
+    }
+
     QString jobStageToApiToken(JobStage stage)
     {
         switch (stage)
@@ -160,7 +199,7 @@ void JobDetailPage::buildUI()
     infoForm->addRow(tr("Vehicle"), m_vehicleLabel);
     infoForm->addRow(tr("Stage"), m_stageLabel);
     infoForm->addRow(tr("Progress"), m_progressLabel);
-    infoForm->addRow(tr("Started"), m_startedLabel);
+    infoForm->addRow(tr("Work order opened"), m_startedLabel);
     bodyLayout->addLayout(infoForm);
 
     // ── Notes log ─────────────────────────────────────────────────────────
@@ -243,9 +282,9 @@ void JobDetailPage::onJobLoaded(const QJsonObject &j)
     m_customerLabel->setText(j["customerName"].toString(tr("N/A")));
     m_vehicleLabel->setText(j["vehicleDescription"].toString(tr("N/A")));
     const QString currentStageText = j["currentStage"].toString();
-    m_stageLabel->setText(currentStageText.isEmpty() ? tr("N/A") : currentStageText);
+    m_stageLabel->setText(currentStageText.isEmpty() ? tr("N/A") : jobStageToDisplayName(currentStageText));
     m_progressLabel->setText(QString("%1%").arg(j["percentComplete"].toInt()));
-    m_startedLabel->setText(j["startedAt"].toString(tr("N/A")));
+    m_startedLabel->setText(DateTimeUtils::formatIsoDateTime(j["startedAt"].toString(), tr("N/A")));
 
     // Select matching stage in combo
     const std::optional<JobStage> currentStage = parseJobStage(currentStageText);
@@ -268,8 +307,9 @@ void JobDetailPage::onJobLoaded(const QJsonObject &j)
     for (const QJsonValue &val : notes)
     {
         const QJsonObject n = val.toObject();
+        const QString createdAtDisplay = DateTimeUtils::formatIsoDateTime(n["createdAt"].toString(), tr("N/A"));
         const QString text = QString("[%1] %2: %3")
-                                 .arg(n["createdAt"].toString())
+                                 .arg(createdAtDisplay)
                                  .arg(n["type"].toString())
                                  .arg(n["text"].toString());
         m_notesList->addItem(text);
@@ -304,7 +344,7 @@ void JobDetailPage::onUpdateStageClicked()
         m_jobId,
         m_mechanicId,
         stage,
-        50,
+        percentCompleteForStage(stage),
         QString("Stage updated to %1").arg(stageToken));
 }
 

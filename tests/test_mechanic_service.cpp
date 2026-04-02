@@ -505,6 +505,10 @@ TEST_F(MechanicServiceTests, StartJobFromAppointment_HappyPath)
   auto jobId = svc.startJobFromAppointment(mid, apptId);
   EXPECT_GT(jobId, 0);
 
+  auto job = db.getJobById(jobId);
+  ASSERT_TRUE(job.has_value());
+  EXPECT_EQ(job->stage, JobStage::RECEIVED);
+
   auto appt = db.getAppointmentById(apptId);
   ASSERT_TRUE(appt.has_value());
   EXPECT_EQ(appt->status, AppointmentStatus::IN_PROGRESS);

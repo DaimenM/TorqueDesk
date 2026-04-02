@@ -1040,6 +1040,7 @@ TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerAcceptsReschedul
 
   auto dto = svc.getAppointment(aid);
   EXPECT_EQ(dto.status, AppointmentStatus::SCHEDULED);
+    EXPECT_EQ(dto.scheduledAt, "2026-07-04T15:00:00Z");
 }
 
 /// @brief Verify that customer can counter-propose a new time while a proposal is pending.
@@ -1123,6 +1124,7 @@ TEST_F(CustomerServiceTests, ApplyAppointmentTransition_MechanicAcceptsCustomerC
 
   auto dto = svc.getAppointment(aid);
   EXPECT_EQ(dto.status, AppointmentStatus::SCHEDULED);
+  EXPECT_EQ(dto.scheduledAt, "2026-07-05T11:30:00Z");
 }
 
 /// @brief Verify that customer cannot accept unless a proposal is pending.
