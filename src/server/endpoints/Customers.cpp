@@ -235,9 +235,28 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
     if (role == UserRole::MECHANIC)
     {
         std::string displayName = fullName;
-        std::string shopName = body["shopName"].get<std::string>();
+        std::string shopName = body.value("shopName", std::string{});
         std::vector<std::string> specialties = body.value("specialties", std::vector<std::string>());
-        std::double_t hourlyRate = body["hourlyRate"].get<std::double_t>();
+        std::double_t hourlyRate = 0.0;
+        if (body.contains("hourlyRate"))
+        {
+            const auto &hourly = body.at("hourlyRate");
+            if (hourly.is_number())
+            {
+                hourlyRate = hourly.get<std::double_t>();
+            }
+            else if (hourly.is_string())
+            {
+                try
+                {
+                    hourlyRate = std::stod(hourly.get<std::string>());
+                }
+                catch (...)
+                {
+                    hourlyRate = 0.0;
+                }
+            }
+        }
         co_await net::co_spawn(
             pool,
             [&ctx, userId = res.user->userId, displayName, shopName, specialties, hourlyRate]() -> net::awaitable<void>

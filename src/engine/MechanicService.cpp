@@ -83,6 +83,7 @@ MechanicDTO MechanicService::getMechanicProfile(MechanicId mechanicId)
     profile.mechanicId = mechanic->userId;
     profile.displayName = mechanic->displayName;
     profile.userId = mechanic->userId;
+    profile.shopName = mechanic->shopName;
     profile.specialties = mechanic->specialties;
     profile.hourlyRate = mechanic->hourlyRate;
     profile.averageRating = avgRating;

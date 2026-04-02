@@ -159,79 +159,6 @@ static void ensureJobNotesSchema(SQLite::Database &db)
     db.exec("CREATE INDEX IF NOT EXISTS idx_job_notes_job ON job_notes(jobId)");
 }
 
-static bool appointmentsSchemaSupportsRescheduleProposed(SQLite::Database &db)
-{
-    SQLite::Statement stmt(
-        db,
-        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'appointments'");
-    if (!stmt.executeStep() || stmt.getColumn(0).isNull())
-    {
-        return true;
-    }
-
-    const std::string schemaSql = stmt.getColumn(0).getText();
-    return schemaSql.find("CHECK(status BETWEEN 0 AND 6)") != std::string::npos;
-}
-
-static void migrateAppointmentsSchemaForRescheduleProposed(SQLite::Database &db)
-{
-    if (appointmentsSchemaSupportsRescheduleProposed(db))
-    {
-        return;
-    }
-
-    db.exec("PRAGMA foreign_keys = OFF");
-    db.exec("BEGIN TRANSACTION");
-    try
-    {
-        db.exec("ALTER TABLE appointments RENAME TO appointments_old");
-        db.exec(
-            "CREATE TABLE appointments ("
-            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "customerId INTEGER NOT NULL, "
-            "mechanicId INTEGER NOT NULL, "
-            "vehicleId INTEGER NOT NULL, "
-            "symptomFormId INTEGER, "
-            "scheduledAt TEXT NOT NULL, "
-            "status INTEGER NOT NULL DEFAULT 0 CHECK(status BETWEEN 0 AND 6), "
-            "note TEXT, "
-            "createdAt TEXT NOT NULL DEFAULT (datetime('now')), "
-            "FOREIGN KEY(customerId) REFERENCES customers(id) ON DELETE RESTRICT ON UPDATE CASCADE, "
-            "FOREIGN KEY(mechanicId) REFERENCES mechanics(id) ON DELETE RESTRICT ON UPDATE CASCADE, "
-            "FOREIGN KEY(vehicleId) REFERENCES vehicles(id) ON DELETE RESTRICT ON UPDATE CASCADE, "
-            "FOREIGN KEY(symptomFormId) REFERENCES symptom_forms(id) ON DELETE SET NULL ON UPDATE CASCADE)");
-
-        db.exec(
-            "INSERT INTO appointments (id, customerId, mechanicId, vehicleId, symptomFormId, scheduledAt, status, note, createdAt) "
-            "SELECT id, customerId, mechanicId, vehicleId, symptomFormId, scheduledAt, status, note, createdAt "
-            "FROM appointments_old");
-
-        db.exec("DROP TABLE appointments_old");
-
-        db.exec("CREATE INDEX IF NOT EXISTS idx_appointments_customer ON appointments(customerId)");
-        db.exec("CREATE INDEX IF NOT EXISTS idx_appointments_mechanic ON appointments(mechanicId)");
-        db.exec("CREATE INDEX IF NOT EXISTS idx_appointments_vehicle ON appointments(vehicleId)");
-        db.exec("CREATE INDEX IF NOT EXISTS idx_appointments_symptom_form ON appointments(symptomFormId)");
-        db.exec("CREATE INDEX IF NOT EXISTS idx_appointments_scheduled_at ON appointments(scheduledAt)");
-
-        db.exec("COMMIT");
-    }
-    catch (...)
-    {
-        try
-        {
-            db.exec("ROLLBACK");
-        }
-        catch (...)
-        {
-        }
-        db.exec("PRAGMA foreign_keys = ON");
-        throw;
-    }
-
-    db.exec("PRAGMA foreign_keys = ON");
-}
-
 static void ensureAppointmentsSchema(SQLite::Database &db)
 {
     db.exec(
@@ -249,8 +176,6 @@ static void ensureAppointmentsSchema(SQLite::Database &db)
         "FOREIGN KEY(mechanicId) REFERENCES mechanics(id) ON DELETE RESTRICT ON UPDATE CASCADE, "
         "FOREIGN KEY(vehicleId) REFERENCES vehicles(id) ON DELETE RESTRICT ON UPDATE CASCADE, "
         "FOREIGN KEY(symptomFormId) REFERENCES symptom_forms(id) ON DELETE SET NULL ON UPDATE CASCADE)");
-
-    migrateAppointmentsSchemaForRescheduleProposed(db);
 
     db.exec("CREATE INDEX IF NOT EXISTS idx_appointments_customer ON appointments(customerId)");
     db.exec("CREATE INDEX IF NOT EXISTS idx_appointments_mechanic ON appointments(mechanicId)");
@@ -814,9 +739,6 @@ JobId DatabaseManager::createJobFromAppointment(AppointmentId appointmentId)
 
     try
     {
-        ensureAppointmentsSchema(db);
-        ensureJobsSchema(db);
-
         SQLite::Statement apptStmt(
             db,
             "SELECT customerId, mechanicId, vehicleId FROM appointments WHERE id = ?");
