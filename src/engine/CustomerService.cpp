@@ -13,7 +13,7 @@
 #include <sodium.h>
 
 CustomerService::CustomerService(DatabaseManager *db, RatingEngine &ratingEngine,
-																			 CustomerValidator &validator)
+																 CustomerValidator &validator)
 		: db(db), ratingEngine(ratingEngine), validator(validator)
 {
 	// ensure db is not null
@@ -128,7 +128,7 @@ std::vector<VehicleDTO> CustomerService::listVehicles(UserId customerId)
 		result.push_back(std::move(dto));
 	}
 
-	// return vector of all the users vehicles 
+	// return vector of all the users vehicles
 	return result;
 }
 

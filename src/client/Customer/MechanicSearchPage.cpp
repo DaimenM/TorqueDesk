@@ -85,16 +85,16 @@ MechanicSearchPage::MechanicSearchPage(CustomerService *service, QWidget *parent
     connect(searchBtn_, &QPushButton::clicked, this, &MechanicSearchPage::onSearch);
     connect(mechanicList_, &QListWidget::currentRowChanged,
             this, &MechanicSearchPage::onMechanicClicked);
-    connect(selectBtn_, &QPushButton::clicked, this, [this]() {
+    connect(selectBtn_, &QPushButton::clicked, this, [this]()
+            {
         int row = mechanicList_->currentRow();
         if (row >= 0 && row < static_cast<int>(results_.size()))
-            emit mechanicSelected(results_[row]);
-    });
-    connect(mechanicList_, &QListWidget::itemDoubleClicked, this, [this]() {
+            emit mechanicSelected(results_[row]); });
+    connect(mechanicList_, &QListWidget::itemDoubleClicked, this, [this]()
+            {
         int row = mechanicList_->currentRow();
         if (row >= 0 && row < static_cast<int>(results_.size()))
-            emit mechanicSelected(results_[row]);
-    });
+            emit mechanicSelected(results_[row]); });
     connect(favBtn_, &QPushButton::clicked,
             this, &MechanicSearchPage::onToggleFavorite);
     connect(backBtn_, &QPushButton::clicked, this, &MechanicSearchPage::backRequested);
@@ -121,7 +121,8 @@ void MechanicSearchPage::loadPage()
     favBtn_->setText(tr("★ Add Favorite"));
     errorLabel_->hide();
 
-    if (userId_ <= 0) {
+    if (userId_ <= 0)
+    {
         errorLabel_->setText(tr("Missing user context for mechanic search."));
         errorLabel_->show();
         return;
@@ -131,30 +132,32 @@ void MechanicSearchPage::loadPage()
     auto favoritesErrConn = std::make_shared<QMetaObject::Connection>();
 
     *favoritesConn = connect(service_, &CustomerService::favoritesLoaded, this,
-        [this, favoritesConn, favoritesErrConn](const QJsonArray &arr) {
-            QObject::disconnect(*favoritesConn);
-            QObject::disconnect(*favoritesErrConn);
+                             [this, favoritesConn, favoritesErrConn](const QJsonArray &arr)
+                             {
+                                 QObject::disconnect(*favoritesConn);
+                                 QObject::disconnect(*favoritesErrConn);
 
-            favoriteIds_.clear();
-            for (const auto &item : arr)
-            {
-                favoriteIds_.insert(item.toVariant().toLongLong());
-            }
+                                 favoriteIds_.clear();
+                                 for (const auto &item : arr)
+                                 {
+                                     favoriteIds_.insert(item.toVariant().toLongLong());
+                                 }
 
-            favoritesReady_ = true;
-            displayResults();
-        });
+                                 favoritesReady_ = true;
+                                 displayResults();
+                             });
 
     *favoritesErrConn = connect(service_, &CustomerService::errorOccurred, this,
-        [this, favoritesConn, favoritesErrConn](const QString &msg) {
-            QObject::disconnect(*favoritesConn);
-            QObject::disconnect(*favoritesErrConn);
-            favoriteIds_.clear();
-            favoritesReady_ = true;
-            errorLabel_->setText(msg);
-            errorLabel_->show();
-            displayResults();
-        });
+                                [this, favoritesConn, favoritesErrConn](const QString &msg)
+                                {
+                                    QObject::disconnect(*favoritesConn);
+                                    QObject::disconnect(*favoritesErrConn);
+                                    favoriteIds_.clear();
+                                    favoritesReady_ = true;
+                                    errorLabel_->setText(msg);
+                                    errorLabel_->show();
+                                    displayResults();
+                                });
 
     service_->loadFavorites(userId_);
     onSearch();
@@ -173,53 +176,61 @@ void MechanicSearchPage::onSearch()
 
     auto conn = std::make_shared<QMetaObject::Connection>();
     *conn = connect(service_, &CustomerService::mechanicsLoaded, this,
-        [this, conn](const QJsonArray &arr) {
-            QObject::disconnect(*conn);
+                    [this, conn](const QJsonArray &arr)
+                    {
+                        QObject::disconnect(*conn);
 
-            double maxRate  = maxRateSpin_->value();
-            double minRating = minRatingSpin_->value();
+                        double maxRate = maxRateSpin_->value();
+                        double minRating = minRatingSpin_->value();
 
-            for (const auto &item : arr) {
-                auto obj = item.toObject();
-                MechanicDTO dto;
-                dto.mechanicId    = obj["mechanicId"].toVariant().toLongLong();
-                dto.userId        = obj["userId"].toVariant().toLongLong();
-                dto.displayName   = obj["displayName"].toString().toStdString();
-                dto.shopName      = obj["shopName"].toString().toStdString();
-                dto.hourlyRate    = obj["hourlyRate"].toDouble();
-                dto.averageRating = obj["averageRating"].toDouble();
-                dto.reviewCount   = obj["reviewCount"].toInt();
+                        for (const auto &item : arr)
+                        {
+                            auto obj = item.toObject();
+                            MechanicDTO dto;
+                            dto.mechanicId = obj["mechanicId"].toVariant().toLongLong();
+                            dto.userId = obj["userId"].toVariant().toLongLong();
+                            dto.displayName = obj["displayName"].toString().toStdString();
+                            dto.shopName = obj["shopName"].toString().toStdString();
+                            dto.hourlyRate = obj["hourlyRate"].toDouble();
+                            dto.averageRating = obj["averageRating"].toDouble();
+                            dto.reviewCount = obj["reviewCount"].toInt();
 
-                // Parse specialties (could be array or comma-separated string)
-                if (obj["specialties"].isArray()) {
-                    for (const auto &s : obj["specialties"].toArray())
-                        dto.specialties.push_back(s.toString().toStdString());
-                } else if (obj["specialties"].isString()) {
-                    auto parts = obj["specialties"].toString().split(",");
-                    for (const auto &p : parts)
-                        dto.specialties.push_back(p.trimmed().toStdString());
-                }
+                            // Parse specialties (could be array or comma-separated string)
+                            if (obj["specialties"].isArray())
+                            {
+                                for (const auto &s : obj["specialties"].toArray())
+                                    dto.specialties.push_back(s.toString().toStdString());
+                            }
+                            else if (obj["specialties"].isString())
+                            {
+                                auto parts = obj["specialties"].toString().split(",");
+                                for (const auto &p : parts)
+                                    dto.specialties.push_back(p.trimmed().toStdString());
+                            }
 
-                // Client-side filters
-                if (maxRate > 0 && dto.hourlyRate > maxRate) continue;
-                if (minRating > 0 && dto.averageRating < minRating) continue;
+                            // Client-side filters
+                            if (maxRate > 0 && dto.hourlyRate > maxRate)
+                                continue;
+                            if (minRating > 0 && dto.averageRating < minRating)
+                                continue;
 
-                results_.push_back(dto);
-            }
+                            results_.push_back(dto);
+                        }
 
-            mechanicsReady_ = true;
-            displayResults();
-        });
+                        mechanicsReady_ = true;
+                        displayResults();
+                    });
 
     auto errConn = std::make_shared<QMetaObject::Connection>();
     *errConn = connect(service_, &CustomerService::errorOccurred, this,
-        [this, errConn](const QString &msg) {
-            QObject::disconnect(*errConn);
-            mechanicsReady_ = true;
-            errorLabel_->setText(msg);
-            errorLabel_->show();
-            displayResults();
-        });
+                       [this, errConn](const QString &msg)
+                       {
+                           QObject::disconnect(*errConn);
+                           mechanicsReady_ = true;
+                           errorLabel_->setText(msg);
+                           errorLabel_->show();
+                           displayResults();
+                       });
 
     service_->searchMechanics(specialty);
 }
@@ -346,44 +357,44 @@ void MechanicSearchPage::onToggleFavorite()
     if (isFavorite)
     {
         *successConn = connect(service_, &CustomerService::favoriteRemoved, this,
-            [this, successConn, errConn, mechanicId](MechanicId removedMechanicId)
-            {
-                if (removedMechanicId != mechanicId)
-                {
-                    return;
-                }
+                               [this, successConn, errConn, mechanicId](MechanicId removedMechanicId)
+                               {
+                                   if (removedMechanicId != mechanicId)
+                                   {
+                                       return;
+                                   }
 
-                QObject::disconnect(*successConn);
-                QObject::disconnect(*errConn);
-                favoriteIds_.erase(mechanicId);
-                displayResults();
-            });
+                                   QObject::disconnect(*successConn);
+                                   QObject::disconnect(*errConn);
+                                   favoriteIds_.erase(mechanicId);
+                                   displayResults();
+                               });
     }
     else
     {
         *successConn = connect(service_, &CustomerService::favoriteAdded, this,
-            [this, successConn, errConn, mechanicId](MechanicId addedMechanicId)
-            {
-                if (addedMechanicId != mechanicId)
-                {
-                    return;
-                }
+                               [this, successConn, errConn, mechanicId](MechanicId addedMechanicId)
+                               {
+                                   if (addedMechanicId != mechanicId)
+                                   {
+                                       return;
+                                   }
 
-                QObject::disconnect(*successConn);
-                QObject::disconnect(*errConn);
-                favoriteIds_.insert(mechanicId);
-                displayResults();
-            });
+                                   QObject::disconnect(*successConn);
+                                   QObject::disconnect(*errConn);
+                                   favoriteIds_.insert(mechanicId);
+                                   displayResults();
+                               });
     }
 
     *errConn = connect(service_, &CustomerService::errorOccurred, this,
-        [this, successConn, errConn](const QString &msg)
-        {
-            QObject::disconnect(*successConn);
-            QObject::disconnect(*errConn);
-            errorLabel_->setText(msg);
-            errorLabel_->show();
-        });
+                       [this, successConn, errConn](const QString &msg)
+                       {
+                           QObject::disconnect(*successConn);
+                           QObject::disconnect(*errConn);
+                           errorLabel_->setText(msg);
+                           errorLabel_->show();
+                       });
 
     if (isFavorite)
     {

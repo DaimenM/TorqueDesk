@@ -42,13 +42,15 @@ void CustomerService::deleteVehicle(VehicleId vehicleId)
 void CustomerService::onLoadVehiclesReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to load vehicles.")));
         return;
     }
@@ -59,13 +61,15 @@ void CustomerService::onLoadVehiclesReply()
 void CustomerService::onAddVehicleReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to add vehicle.")));
         return;
     }
@@ -76,13 +80,15 @@ void CustomerService::onAddVehicleReply()
 void CustomerService::onUpdateVehicleReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to update vehicle.")));
         return;
     }
@@ -93,13 +99,15 @@ void CustomerService::onUpdateVehicleReply()
 void CustomerService::onDeleteVehicleReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to delete vehicle.")));
         return;
     }
@@ -140,10 +148,12 @@ void CustomerService::deleteSymptomForm(SymptomFormId formId)
 void CustomerService::onLoadSymptomFormsReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
-    if (reply->error() != QNetworkReply::NoError) {
+    if (reply->error() != QNetworkReply::NoError)
+    {
         emit errorOccurred(reply->errorString());
         return;
     }
@@ -154,13 +164,15 @@ void CustomerService::onLoadSymptomFormsReply()
 void CustomerService::onCreateSymptomFormReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to create symptom form.")));
         return;
     }
@@ -171,13 +183,15 @@ void CustomerService::onCreateSymptomFormReply()
 void CustomerService::onUpdateSymptomFormReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to update symptom form.")));
         return;
     }
@@ -188,10 +202,12 @@ void CustomerService::onUpdateSymptomFormReply()
 void CustomerService::onDeleteSymptomFormReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
-    if (reply->error() != QNetworkReply::NoError) {
+    if (reply->error() != QNetworkReply::NoError)
+    {
         emit errorOccurred(reply->errorString());
         return;
     }
@@ -237,10 +253,12 @@ void CustomerService::removeFavorite(UserId userId, MechanicId mechanicId)
 void CustomerService::onSearchMechanicsReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
-    if (reply->error() != QNetworkReply::NoError) {
+    if (reply->error() != QNetworkReply::NoError)
+    {
         emit errorOccurred(reply->errorString());
         return;
     }
@@ -251,13 +269,15 @@ void CustomerService::onSearchMechanicsReply()
 void CustomerService::onLoadFavoritesReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to load favorite mechanics.")));
         return;
     }
@@ -268,13 +288,15 @@ void CustomerService::onLoadFavoritesReply()
 void CustomerService::onAddFavoriteReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to add favorite mechanic.")));
         return;
     }
@@ -286,13 +308,15 @@ void CustomerService::onAddFavoriteReply()
 void CustomerService::onRemoveFavoriteReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to remove favorite mechanic.")));
         return;
     }
@@ -320,7 +344,8 @@ void CustomerService::bookAppointment(const QJsonObject &body)
 void CustomerService::updateAppointmentStatus(const QJsonObject &appointment, const QString &nextStatus)
 {
     const qint64 appointmentId = appointment.value("appointmentId").toVariant().toLongLong();
-    if (appointmentId <= 0) {
+    if (appointmentId <= 0)
+    {
         const QString msg = tr("Invalid appointment id.");
         emit appointmentStatusUpdateFailed(msg);
         emit errorOccurred(msg);
@@ -340,10 +365,12 @@ void CustomerService::updateAppointmentStatus(const QJsonObject &appointment, co
 void CustomerService::onLoadAppointmentsReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
-    if (reply->error() != QNetworkReply::NoError) {
+    if (reply->error() != QNetworkReply::NoError)
+    {
         emit errorOccurred(reply->errorString());
         return;
     }
@@ -354,13 +381,15 @@ void CustomerService::onLoadAppointmentsReply()
 void CustomerService::onBookAppointmentReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to book appointment.")));
         return;
     }
@@ -371,13 +400,15 @@ void CustomerService::onBookAppointmentReply()
 void CustomerService::onUpdateAppointmentStatusReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
-    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+    {
         const QString msg = NetworkUtils::extractErrorMessage(body, tr("Failed to update appointment status."));
         emit appointmentStatusUpdateFailed(msg);
         emit errorOccurred(msg);

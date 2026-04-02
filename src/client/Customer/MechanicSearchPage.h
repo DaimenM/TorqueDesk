@@ -41,15 +41,15 @@ private:
     SymptomFormId formId_ = -1;
     VehicleId vehicleId_ = -1;
 
-    QLineEdit      *specialtyEdit_ = nullptr;
-    QDoubleSpinBox *maxRateSpin_   = nullptr;
+    QLineEdit *specialtyEdit_ = nullptr;
+    QDoubleSpinBox *maxRateSpin_ = nullptr;
     QDoubleSpinBox *minRatingSpin_ = nullptr;
-    QPushButton    *searchBtn_     = nullptr;
-    QListWidget    *mechanicList_  = nullptr;
-    QPushButton    *selectBtn_     = nullptr;
-    QPushButton    *favBtn_        = nullptr;
-    QPushButton    *backBtn_       = nullptr;
-    QLabel         *errorLabel_    = nullptr;
+    QPushButton *searchBtn_ = nullptr;
+    QListWidget *mechanicList_ = nullptr;
+    QPushButton *selectBtn_ = nullptr;
+    QPushButton *favBtn_ = nullptr;
+    QPushButton *backBtn_ = nullptr;
+    QLabel *errorLabel_ = nullptr;
 
     bool favoritesReady_ = false;
     bool mechanicsReady_ = false;

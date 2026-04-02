@@ -52,9 +52,9 @@ public:
 class CustomerService
 {
 private:
-    DatabaseManager *db;                      ///< shared DB instance
-    RatingEngine &ratingEngine;               ///< mechanic scoring engine
-    CustomerValidator &validator;             ///< input validator
+    DatabaseManager *db;          ///< shared DB instance
+    RatingEngine &ratingEngine;   ///< mechanic scoring engine
+    CustomerValidator &validator; ///< input validator
 
     /// @brief Check whether a user record exists.
     /// @param userId User id to check.
@@ -264,11 +264,11 @@ public:
     /// @throws std::invalid_argument On invalid arguments or illegal transition.
     /// @throws std::runtime_error On missing actor/appointment or forbidden access.
     bool applyAppointmentTransition(AppointmentId appointmentId,
-                                   UserId actorUserId,
-                                   UserRole actorRole,
-                                   AppointmentStatus targetStatus,
-                                   const std::optional<std::string> &scheduledAt = std::nullopt,
-                                   const std::optional<std::string> &cancellationReason = std::nullopt);
+                                    UserId actorUserId,
+                                    UserRole actorRole,
+                                    AppointmentStatus targetStatus,
+                                    const std::optional<std::string> &scheduledAt = std::nullopt,
+                                    const std::optional<std::string> &cancellationReason = std::nullopt);
     /// @brief Directly set an appointment's status.
     /// @param appointmentId Appointment id.
     /// @param status New status.

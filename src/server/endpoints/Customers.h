@@ -41,9 +41,9 @@ public:
    *   - /users/{id}/appointments GET  → getAppointmentsForUser
    *   - /users/{id}/jobs        GET   → getJobsForUser
    *   - /users/{id}/reviews     GET   → getReviewsByUser
-  *   - /users/{id}/favorites   GET   → getFavoriteMechanics
-  *   - /users/{id}/favorites/{mechanicId} POST   → addFavoriteMechanic
-  *   - /users/{id}/favorites/{mechanicId} DELETE → removeFavoriteMechanic
+   *   - /users/{id}/favorites   GET   → getFavoriteMechanics
+   *   - /users/{id}/favorites/{mechanicId} POST   → addFavoriteMechanic
+   *   - /users/{id}/favorites/{mechanicId} DELETE → removeFavoriteMechanic
    * All /users/{id} routes require a valid JWT whose userId matches the path ID.
    *
    * @param req        The full incoming HTTP request.

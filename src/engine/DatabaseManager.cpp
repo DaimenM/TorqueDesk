@@ -301,18 +301,26 @@ static void seedDefaultMechanics(SQLite::Database &db)
     }
     const std::string pwHash(hash);
 
-    struct Seed { std::string name; std::string email; std::string phone;
-                  std::string displayName; std::string shop; double rate; std::string specialties; };
+    struct Seed
+    {
+        std::string name;
+        std::string email;
+        std::string phone;
+        std::string displayName;
+        std::string shop;
+        double rate;
+        std::string specialties;
+    };
 
     std::vector<Seed> seeds = {
-        {"Mike Johnson",     "seed.mike@torquedesk.dev",    "555-0101",
-         "Mike Johnson",     "Mike's Auto Repair",           85.0, "[\"Engine\",\"Transmission\"]"},
-        {"Sarah Chen",       "seed.sarah@torquedesk.dev",   "555-0102",
-         "Sarah Chen",       "Quick Fix Garage",             75.0, "[\"Brakes\",\"Suspension\",\"Tires\"]"},
-        {"David Williams",   "seed.david@torquedesk.dev",   "555-0103",
-         "David Williams",   "Elite Motors",                110.0, "[\"Electrical\",\"Diagnostics\",\"Performance\"]"},
+        {"Mike Johnson", "seed.mike@torquedesk.dev", "555-0101",
+         "Mike Johnson", "Mike's Auto Repair", 85.0, "[\"Engine\",\"Transmission\"]"},
+        {"Sarah Chen", "seed.sarah@torquedesk.dev", "555-0102",
+         "Sarah Chen", "Quick Fix Garage", 75.0, "[\"Brakes\",\"Suspension\",\"Tires\"]"},
+        {"David Williams", "seed.david@torquedesk.dev", "555-0103",
+         "David Williams", "Elite Motors", 110.0, "[\"Electrical\",\"Diagnostics\",\"Performance\"]"},
         {"Jessica Martinez", "seed.jessica@torquedesk.dev", "555-0104",
-         "Jessica Martinez", "Budget Auto Care",             60.0, "[\"Oil Change\",\"Maintenance\",\"Brakes\"]"},
+         "Jessica Martinez", "Budget Auto Care", 60.0, "[\"Oil Change\",\"Maintenance\",\"Brakes\"]"},
     };
 
     for (const auto &s : seeds)
@@ -320,8 +328,8 @@ static void seedDefaultMechanics(SQLite::Database &db)
         try
         {
             SQLite::Statement ins(db,
-                "INSERT INTO customers (name, email, phone, password, role) "
-                "VALUES (?, ?, ?, ?, 1)");
+                                  "INSERT INTO customers (name, email, phone, password, role) "
+                                  "VALUES (?, ?, ?, ?, 1)");
             ins.bind(1, s.name);
             ins.bind(2, s.email);
             ins.bind(3, s.phone);
@@ -331,8 +339,8 @@ static void seedDefaultMechanics(SQLite::Database &db)
             int64_t userId = db.getLastInsertRowid();
 
             SQLite::Statement mech(db,
-                "INSERT INTO mechanics (userId, displayName, shopName, hourlyRate, specialties) "
-                "VALUES (?, ?, ?, ?, ?)");
+                                   "INSERT INTO mechanics (userId, displayName, shopName, hourlyRate, specialties) "
+                                   "VALUES (?, ?, ?, ?, ?)");
             mech.bind(1, userId);
             mech.bind(2, s.displayName);
             mech.bind(3, s.shop);
@@ -729,15 +737,18 @@ bool DatabaseManager::updateVehicle(VehicleId vehicleId, const VehicleUpdate &up
         throw std::runtime_error(std::string("updateVehicle failed: ") + e.what());
     }
 }
-bool DatabaseManager::validateVehicleOwnership(UserId customerId, VehicleId vehicleId){
-    try{
+bool DatabaseManager::validateVehicleOwnership(UserId customerId, VehicleId vehicleId)
+{
+    try
+    {
         SQLite::Statement stmt(db,
-        "SELECT * FROM vehicles WHERE id = ? AND ownerUserId = ?");
+                               "SELECT * FROM vehicles WHERE id = ? AND ownerUserId = ?");
         stmt.bind(1, static_cast<int64_t>(vehicleId));
         stmt.bind(2, static_cast<int64_t>(customerId));
         return stmt.executeStep();
     }
-    catch(const SQLite::Exception &e){
+    catch (const SQLite::Exception &e)
+    {
         throw std::runtime_error(std::string("validateVehicleOwnership failed: ") + e.what());
     }
 }
@@ -1807,12 +1818,14 @@ bool DatabaseManager::deleteSymptomForm(SymptomFormId formId)
     return stmt.exec() > 0;
 }
 
-bool DatabaseManager::validateFormOwnership(SymptomFormId formId, UserId customerId){
+bool DatabaseManager::validateFormOwnership(SymptomFormId formId, UserId customerId)
+{
     SQLite::Statement stmt(db,
-    "SELECT COUNT(*) FROM symptom_froms WHERE id = ? AND customerId = ?");
+                           "SELECT COUNT(*) FROM symptom_froms WHERE id = ? AND customerId = ?");
     stmt.bind(1, static_cast<int64_t>(formId));
     stmt.bind(2, static_cast<int64_t>(customerId));
-    if(stmt.executeStep()){
+    if (stmt.executeStep())
+    {
         return stmt.getColumn(0).getInt() > 0;
     }
     return false;
@@ -2003,7 +2016,7 @@ ConversationId DatabaseManager::createConversation(UserId participantA, UserId p
     try
     {
         SQLite::Statement stmt(db,
-            "INSERT INTO conversations (participantA, participantB) VALUES (?, ?)");
+                               "INSERT INTO conversations (participantA, participantB) VALUES (?, ?)");
         stmt.bind(1, static_cast<int64_t>(a));
         stmt.bind(2, static_cast<int64_t>(b));
         stmt.exec();
@@ -2022,8 +2035,8 @@ std::optional<ConversationRecord> DatabaseManager::findConversation(UserId userA
     try
     {
         SQLite::Statement stmt(db,
-            "SELECT id, participantA, participantB, createdAt "
-            "FROM conversations WHERE participantA = ? AND participantB = ?");
+                               "SELECT id, participantA, participantB, createdAt "
+                               "FROM conversations WHERE participantA = ? AND participantB = ?");
         stmt.bind(1, static_cast<int64_t>(a));
         stmt.bind(2, static_cast<int64_t>(b));
         if (stmt.executeStep())
@@ -2048,8 +2061,8 @@ std::optional<ConversationRecord> DatabaseManager::getConversationById(Conversat
     try
     {
         SQLite::Statement stmt(db,
-            "SELECT id, participantA, participantB, createdAt "
-            "FROM conversations WHERE id = ?");
+                               "SELECT id, participantA, participantB, createdAt "
+                               "FROM conversations WHERE id = ?");
         stmt.bind(1, static_cast<int64_t>(id));
         if (stmt.executeStep())
         {
@@ -2074,9 +2087,9 @@ std::vector<ConversationRecord> DatabaseManager::listConversationsForUser(UserId
     try
     {
         SQLite::Statement stmt(db,
-            "SELECT id, participantA, participantB, createdAt "
-            "FROM conversations WHERE participantA = ? OR participantB = ? "
-            "ORDER BY createdAt DESC");
+                               "SELECT id, participantA, participantB, createdAt "
+                               "FROM conversations WHERE participantA = ? OR participantB = ? "
+                               "ORDER BY createdAt DESC");
         stmt.bind(1, static_cast<int64_t>(userId));
         stmt.bind(2, static_cast<int64_t>(userId));
         while (stmt.executeStep())
@@ -2101,7 +2114,7 @@ MessageId DatabaseManager::createMessage(ConversationId conversationId, UserId s
     try
     {
         SQLite::Statement stmt(db,
-            "INSERT INTO messages (conversationId, senderId, content) VALUES (?, ?, ?)");
+                               "INSERT INTO messages (conversationId, senderId, content) VALUES (?, ?, ?)");
         stmt.bind(1, static_cast<int64_t>(conversationId));
         stmt.bind(2, static_cast<int64_t>(senderId));
         stmt.bind(3, content);
@@ -2120,8 +2133,8 @@ std::vector<MessageRecord> DatabaseManager::listMessagesForConversation(Conversa
     try
     {
         SQLite::Statement stmt(db,
-            "SELECT id, conversationId, senderId, content, createdAt "
-            "FROM messages WHERE conversationId = ? ORDER BY createdAt ASC");
+                               "SELECT id, conversationId, senderId, content, createdAt "
+                               "FROM messages WHERE conversationId = ? ORDER BY createdAt ASC");
         stmt.bind(1, static_cast<int64_t>(conversationId));
         while (stmt.executeStep())
         {
@@ -2146,8 +2159,8 @@ std::optional<MessageRecord> DatabaseManager::getLastMessage(ConversationId conv
     try
     {
         SQLite::Statement stmt(db,
-            "SELECT id, conversationId, senderId, content, createdAt "
-            "FROM messages WHERE conversationId = ? ORDER BY createdAt DESC LIMIT 1");
+                               "SELECT id, conversationId, senderId, content, createdAt "
+                               "FROM messages WHERE conversationId = ? ORDER BY createdAt DESC LIMIT 1");
         stmt.bind(1, static_cast<int64_t>(conversationId));
         if (stmt.executeStep())
         {
