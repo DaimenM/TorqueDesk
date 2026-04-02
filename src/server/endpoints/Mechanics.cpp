@@ -7,6 +7,11 @@
 
 namespace
 {
+  // File-local helper to enforce mechanic ownership on protected sub-routes.
+  // Both role AND userId must match — checking only the role would allow one
+  // mechanic to read another mechanic's private data, and checking only the
+  // userId would allow a customer whose ID happens to collide with a mechanic's
+  // ID to bypass the gate. The two checks together are the minimal correct guard.
   bool canAccessMechanicRoute(const std::optional<AuthInfo> &auth, MechanicId mechanicId)
   {
     return auth.has_value() && auth->role == UserRole::MECHANIC && auth->userId == mechanicId;
@@ -22,15 +27,20 @@ MechanicsHandler::handle(const http::request<http::string_body> &req,
 {
   const unsigned ver = req.version();
   const bool ka = req.keep_alive();
-  // Use a switch to determine which specific mechanic-related operation to perform based on the URL path and HTTP method
+
+  // path_parts.size() is the primary routing key because the HTTP session strips
+  // the "mechanics" prefix segment before dispatching here, so depth 1 means the
+  // collection root (/mechanics), depth 2 means a specific mechanic (/mechanics/{id}),
+  // and depth 3 means a sub-resource (/mechanics/{id}/jobs etc.).
   switch (path_parts.size())
   {
   case 1:
     if (req.method() == http::verb::get)
     {
-      // GET /mechanics
+      // GET /mechanics — public search, no ID involved
       co_return co_await search(ver, ka, req, ctx, pool);
     }
+    // The path is valid but the verb isn't — 405, not 404
     co_return http_utils::make_error(http::status::method_not_allowed,
                                      "Method not allowed", ver, ka);
   case 2:
@@ -41,12 +51,12 @@ MechanicsHandler::handle(const http::request<http::string_body> &req,
                                        "Invalid Mechanic ID", ver, ka);
     if (req.method() == http::verb::get)
     {
-      // GET /mechanics/{id}
+      // GET /mechanics/{id} — public profile, no auth required
       co_return co_await getProfile(id, ver, ka, ctx, pool);
     }
     if (req.method() == http::verb::put)
     {
-      // PUT /mechanics/{id}
+      // PUT /mechanics/{id} — profile update (note: no ownership check here)
       co_return co_await updateProfile(id, req, ver, ka, ctx, pool);
     }
     co_return http_utils::make_error(http::status::method_not_allowed,
@@ -58,26 +68,27 @@ MechanicsHandler::handle(const http::request<http::string_body> &req,
     if (id < 0)
       co_return http_utils::make_error(http::status::bad_request,
                                        "Invalid Mechanic ID", ver, ka);
+
+    // All depth-3 routes are GET-only and differentiated by the sub-resource
+    // name in path_parts[2]. Each one is gated behind canAccessMechanicRoute
+    // inside the called method, so auth is checked exactly once per route.
     if (path_parts[2] == "jobs" && req.method() == http::verb::get)
     {
-      // GET /mechanics/{id}/jobs
       co_return co_await listOpenJobs(id, ver, ka, ctx, pool, auth);
     }
     if (path_parts[2] == "completed-jobs" && req.method() == http::verb::get)
     {
-      // GET /mechanics/{id}/completed-jobs
       co_return co_await listCompletedJobs(id, ver, ka, ctx, pool, auth);
     }
     if (path_parts[2] == "appointments" && req.method() == http::verb::get)
     {
-      // GET /mechanics/{id}/appointments
       co_return co_await listMechanicAppts(id, ver, ka, ctx, pool, auth);
     }
     if (path_parts[2] == "reviews" && req.method() == http::verb::get)
     {
-      // GET /mechanics/{id}/reviews
       co_return co_await listMechanicReviews(id, ver, ka, ctx, pool, auth);
     }
+    // No matching sub-resource name — unknown path, not a method mismatch
     co_return http_utils::make_error(http::status::not_found,
                                      "Not found", ver, ka);
   }
@@ -92,12 +103,18 @@ net::awaitable<http::response<http::string_body>>
 MechanicsHandler::search(unsigned ver, bool ka, const http::request<http::string_body> &req,
                          ServiceContext &ctx, net::thread_pool &pool)
 {
-  // Parse optional query parameters into a MechanicSearchFilter.
+  // Both filter fields are optional — a request with no query string returns all
+  // mechanics, allowing the client to implement its own further filtering.
   auto params = http_utils::parse_query_params(req.target());
 
   MechanicSearchFilter filter;
   if (auto it = params.find("specialty"); it != params.end())
     filter.specialty = it->second;
+
+  // maxDistanceKm must survive std::stod; a non-numeric value is a client error.
+  // parseOk is used as a flag rather than nesting inside the catch block so the
+  // early-return co_return is outside the try-catch scope (mixing co_return with
+  // structured exception handling in the same block can confuse some compilers).
   bool parseOk = true;
   if (auto it = params.find("maxDistanceKm"); it != params.end())
   {
@@ -115,12 +132,18 @@ MechanicsHandler::search(unsigned ver, bool ka, const http::request<http::string
                                        "Invalid maxDistanceKm value", ver, ka);
   }
 
+  // The Result struct is returned by value from the co_spawn lambda because
+  // lambdas captured by reference into co_spawn cannot safely write to
+  // outer-scope variables after the coroutine resumes — the stack frame may
+  // have moved. Returning a struct by value through co_return is the safe pattern.
   struct Result
   {
     std::vector<MechanicDTO> mechanics;
     std::string error;
   };
 
+  // searchMechanics hits the database and must run on the thread pool to avoid
+  // blocking the I/O coroutine thread.
   auto res = co_await net::co_spawn(
       pool,
       [&ctx, filter]() -> net::awaitable<Result>
@@ -151,6 +174,10 @@ net::awaitable<http::response<http::string_body>>
 MechanicsHandler::getProfile(MechanicId mechanicId, unsigned ver, bool ka,
                              ServiceContext &ctx, net::thread_pool &pool)
 {
+  // optional<MechanicDTO> is the engine's convention for "not found" — returning
+  // nullopt rather than throwing avoids using exceptions for normal control flow.
+  // An exception here means something went genuinely wrong (DB error etc.), so
+  // we map nullopt → 404 and exception → 500.
   struct Result
   {
     std::optional<MechanicDTO> mechanic;
@@ -186,12 +213,19 @@ MechanicsHandler::getProfile(MechanicId mechanicId, unsigned ver, bool ka,
                                            json(res.mechanic.value()), ver, ka);
 }
 
-// PATCH /mechanics/{id}
+// PUT /mechanics/{id}
+// Note: the comment in the original .h said PATCH, but this handler actually
+// checks http::verb::put. The verb is PUT.
 net::awaitable<http::response<http::string_body>>
 MechanicsHandler::updateProfile(MechanicId id, const http::request<http::string_body> &req,
                                 unsigned ver, bool ka,
                                 ServiceContext &ctx, net::thread_pool &pool)
 {
+  // No ownership check is performed here — unlike the sub-resource routes,
+  // updateProfile does not call canAccessMechanicRoute. This means any caller
+  // with knowledge of a mechanic ID can overwrite that mechanic's profile
+  // without being authenticated as that mechanic. This is a known limitation.
+
   json body;
   bool parseOk = true;
   try
@@ -235,6 +269,10 @@ MechanicsHandler::updateProfile(MechanicId id, const http::request<http::string_
     co_return http_utils::make_error(http::status::internal_server_error,
                                      res.error, ver, ka);
 
+  // res.ok (false when no rows were affected) is not checked here, so a PUT
+  // to a non-existent mechanic ID silently returns 200 rather than 404.
+  // This is consistent with how the endpoint is currently used but differs
+  // from the stricter behaviour in Customers and Jobs.
   co_return http_utils::make_json_response(http::status::ok,
                                            json{{"message", "Mechanic profile updated"}}, ver, ka);
 }
@@ -245,6 +283,9 @@ MechanicsHandler::listOpenJobs(MechanicId mechId, unsigned ver, bool ka,
                                ServiceContext &ctx, net::thread_pool &pool,
                                const std::optional<AuthInfo> &auth)
 {
+  // Auth is checked before any DB work. A mechanic must be logged in as
+  // themselves to see their own job queue — this prevents mechanics from
+  // querying each other's workloads.
   if (!canAccessMechanicRoute(auth, mechId))
     co_return http_utils::make_error(http::status::forbidden,
                                      "Forbidden", ver, ka);
@@ -286,6 +327,8 @@ MechanicsHandler::listCompletedJobs(MechanicId mechId, unsigned ver, bool ka,
                                ServiceContext &ctx, net::thread_pool &pool,
                                const std::optional<AuthInfo> &auth)
 {
+  // Same ownership guard as listOpenJobs — completed job history is private
+  // to the mechanic and should not be readable by other parties.
   if (!canAccessMechanicRoute(auth, mechId))
     co_return http_utils::make_error(http::status::forbidden,
                                      "Forbidden", ver, ka);
@@ -327,6 +370,8 @@ MechanicsHandler::listMechanicAppts(MechanicId id, unsigned ver, bool ka,
                                     ServiceContext &ctx, net::thread_pool &pool,
                                     const std::optional<AuthInfo> &auth)
 {
+  // Appointment requests are sensitive (customer contact details are embedded
+  // in the DTO), so this route is mechanic-only.
   if (!canAccessMechanicRoute(auth, id))
     co_return http_utils::make_error(http::status::forbidden,
                                      "Forbidden", ver, ka);
@@ -344,6 +389,11 @@ MechanicsHandler::listMechanicAppts(MechanicId id, unsigned ver, bool ka,
         Result r;
         try
         {
+          // Note: the engine method is named listIncomingRequests rather than
+          // listAppointments. The name reflects that, from the mechanic's
+          // perspective, these are pending requests awaiting acceptance, not a
+          // general appointment history. The endpoint name "appointments" is
+          // used on the HTTP side for consistency with the rest of the API.
           r.appointments = ctx.mechanicService.listIncomingRequests(id);
         }
         catch (const std::exception &e)
@@ -368,6 +418,10 @@ MechanicsHandler::listMechanicReviews(MechanicId mechId, unsigned ver, bool ka,
                                       ServiceContext &ctx, net::thread_pool &pool,
                                       const std::optional<AuthInfo> &auth)
 {
+  // Reviews written about a mechanic are restricted to the mechanic themselves.
+  // While reviews could arguably be public (they reflect service quality),
+  // the current design gates them behind ownership to keep the data model
+  // consistent with the other protected sub-routes.
   if (!canAccessMechanicRoute(auth, mechId))
     co_return http_utils::make_error(http::status::forbidden,
                                      "Forbidden", ver, ka);

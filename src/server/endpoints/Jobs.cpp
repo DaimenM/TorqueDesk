@@ -1,6 +1,7 @@
 /**
  * @file Jobs.cpp
- * @brief Job endpoint implementation — get, stage update, complete, notes.
+ * @brief Job endpoint implementation — get, stage update, complete, notes, labour items.
+ * @author Shane Edelstein, Kalan Roye
  */
 #include "Jobs.h"
 
@@ -13,7 +14,10 @@ JobsHandler::handle(const http::request<http::string_body> &req,
 {
   const unsigned ver = req.version();
   const bool ka = req.keep_alive();
-  // Use a switch to determine which specific job-related operation to perform based on the URL path and HTTP method
+
+  // Switch on path depth: depth 2 is the job resource itself, depth 3 covers
+  // sub-resources (stage, complete, notes, labour-items), and depth 4 is used
+  // for operations on a specific labour item identified by a second ID segment.
   switch (path_parts.size())
   {
   case 2:
@@ -26,34 +30,37 @@ JobsHandler::handle(const http::request<http::string_body> &req,
                                          "Invalid Job ID", ver, ka);
       co_return co_await getJob(id, ver, ka, ctx, pool);
     }
+    // The path "/jobs/{id}" is valid; only GET is supported here so return
+    // 405 rather than 404 to signal the resource exists but the verb is wrong.
     co_return http_utils::make_error(http::status::method_not_allowed,
                                      "Method not allowed", ver, ka);
   case 3:
   {
+    // All depth-3 routes share the same job ID, so parse it once up front.
     JobId id = http_utils::parse_int(path_parts[1]);
     if (id < 0)
       co_return http_utils::make_error(http::status::bad_request,
                                        "Invalid Job ID", ver, ka);
     if (path_parts[2] == "stage" && req.method() == http::verb::put)
     {
-      // PUT /jobs/{id}/stage
+      // PUT /jobs/{id}/stage — advance or set the mechanic's workflow stage
       co_return co_await updateStage(id, req, ver, ka, ctx, pool);
     }
     if (path_parts[2] == "complete" && req.method() == http::verb::post)
     {
-      // POST /jobs/{id}/complete
+      // POST /jobs/{id}/complete — finalize the job with a completion note
       co_return co_await completeJob(id, req, ver, ka, ctx, pool);
     }
     if (path_parts[2] == "notes")
     {
       if (req.method() == http::verb::get)
       {
-        // GET /jobs/{id}/notes
+        // GET /jobs/{id}/notes — list all notes on this job
         co_return co_await getJobNotes(id, ver, ka, ctx, pool);
       }
       if (req.method() == http::verb::post)
       {
-        // POST /jobs/{id}/notes
+        // POST /jobs/{id}/notes — append a new note
         co_return co_await addJobNote(id, req, ver, ka, ctx, pool);
       }
     }
@@ -61,12 +68,12 @@ JobsHandler::handle(const http::request<http::string_body> &req,
     {
       if (req.method() == http::verb::get)
       {
-        // GET /jobs/{id}/labour-items
+        // GET /jobs/{id}/labour-items — list all labour line-items
         co_return co_await getLabourItems(id, ver, ka, ctx, pool);
       }
       if (req.method() == http::verb::post)
       {
-        // POST /jobs/{id}/labour-items
+        // POST /jobs/{id}/labour-items — add a new labour line-item
         co_return co_await addLabourItem(id, req, ver, ka, ctx, pool);
       }
     }
@@ -75,6 +82,8 @@ JobsHandler::handle(const http::request<http::string_body> &req,
   }
   case 4:
   {
+    // Depth 4 is currently only used for DELETE on a specific labour item.
+    // Both the job ID and the item ID must be valid integers.
     JobId id = http_utils::parse_int(path_parts[1]);
     if (id < 0)
       co_return http_utils::make_error(http::status::bad_request,
@@ -101,6 +110,8 @@ net::awaitable<http::response<http::string_body>>
 JobsHandler::getJob(JobId id, unsigned ver, bool ka,
                     ServiceContext &ctx, net::thread_pool &pool)
 {
+  // The engine returns optional<JobDTO> rather than throwing for a missing job,
+  // so nullopt signals 404 while an exception signals 500.
   struct Result
   {
     std::optional<JobDTO> job;
@@ -154,10 +165,17 @@ JobsHandler::updateStage(JobId id, const http::request<http::string_body> &req,
     co_return http_utils::make_error(http::status::bad_request,
                                      "Invalid JSON", ver, ka);
 
+  // mechanicId is passed in the body rather than extracted from the JWT because
+  // this endpoint predates full auth integration. It serves as a lightweight
+  // ownership hint that the engine can use to validate the operation.
   MechanicId mechanicId = body.value("mechanicId", MechanicId{0});
   int percentComplete = body.value("percentComplete", -1);
   std::string note = body.value("note", std::string{});
 
+  // "stage" can arrive as a named enum string (e.g. "DIAGNOSTICS") or as an
+  // integer index (e.g. 2). Both representations are supported to accommodate
+  // different client implementations. Invalid values leave stage as nullopt,
+  // which is caught below and returned as a 400.
   std::optional<JobStage> stage;
   if (body.contains("stage"))
   {
@@ -190,6 +208,9 @@ JobsHandler::updateStage(JobId id, const http::request<http::string_body> &req,
   if (percentComplete < -1 || percentComplete > 100)
     co_return http_utils::make_error(http::status::bad_request,
                                      "Invalid 'percentComplete' (-1 to 100)", ver, ka);
+
+  // Copy stage out of the optional before capturing it in the lambda to avoid
+  // capturing the optional itself (which would require it to stay alive).
   const JobStage parsedStage = *stage;
 
   struct Result
@@ -251,6 +272,10 @@ JobsHandler::completeJob(JobId id, const http::request<http::string_body> &req,
   if (mechanicId <= 0)
     co_return http_utils::make_error(http::status::bad_request,
                                      "Missing 'mechanicId'", ver, ka);
+
+  // A completion note is mandatory to ensure every finished job has a written
+  // summary. This gives the customer a record of what was done and provides
+  // context if the job is reviewed later.
   if (note.empty())
     co_return http_utils::make_error(http::status::bad_request,
                                      "A completion note is required", ver, ka);
@@ -292,6 +317,9 @@ net::awaitable<http::response<http::string_body>>
 JobsHandler::getJobNotes(JobId id, unsigned ver, bool ka,
                          ServiceContext &ctx, net::thread_pool &pool)
 {
+  // Notes are serialized to json inside the lambda (on the thread pool) rather
+  // than returning a typed vector. This avoids copying the records back to the
+  // coroutine thread before serialization, which would be wasted work.
   struct Result
   {
     json notes;
@@ -387,6 +415,8 @@ net::awaitable<http::response<http::string_body>>
 JobsHandler::getLabourItems(JobId id, unsigned ver, bool ka,
                             ServiceContext &ctx, net::thread_pool &pool)
 {
+  // Same early-serialization pattern as getJobNotes: convert to json on the
+  // thread pool to avoid an extra copy across the coroutine boundary.
   struct Result
   {
     json items;
@@ -442,15 +472,21 @@ JobsHandler::addLabourItem(JobId id, const http::request<http::string_body> &req
   double hours = body.value("hours", 0.0);
   double ratePerHour = body.value("ratePerHour", 0.0);
 
+  // Validate all fields before dispatching to the thread pool so that
+  // invalid-input errors are reported cheaply without a database round-trip.
   if (mechanicId <= 0)
     co_return http_utils::make_error(http::status::bad_request,
                                      "Missing 'mechanicId' field", ver, ka);
   if (description.empty())
     co_return http_utils::make_error(http::status::bad_request,
                                      "Missing 'description' field", ver, ka);
+  // hours must be positive — a zero-hour line item would silently produce a
+  // zero-cost entry and likely indicates a client-side bug.
   if (hours <= 0)
     co_return http_utils::make_error(http::status::bad_request,
                                      "'hours' must be greater than 0", ver, ka);
+  // ratePerHour of 0.0 is allowed (e.g. warranty work), but negative rates
+  // are not a meaningful value and likely indicate a serialization error.
   if (ratePerHour < 0)
     co_return http_utils::make_error(http::status::bad_request,
                                      "'ratePerHour' must be non-negative", ver, ka);
@@ -492,6 +528,11 @@ JobsHandler::deleteLabourItem(JobId id, LabourItemId itemId,
                               unsigned ver, bool ka,
                               ServiceContext &ctx, net::thread_pool &pool)
 {
+  // DELETE requests conventionally have no body, but mechanicId is required
+  // here as a substitute for JWT-based authorization (same pattern as updateStage
+  // and completeJob). The parse is wrapped in a try-catch so that a truly empty
+  // body doesn't crash — it just produces an empty json object, and the
+  // mechanicId check below will return 400 in that case.
   json body;
   try
   {

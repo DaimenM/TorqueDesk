@@ -1,6 +1,7 @@
 /**
  * @file Appointments.cpp
- * @brief Appointment endpoint implementation — create, get, status, start-job.
+ * @brief Appointment endpoint implementation — create, get, and status updates.
+ * @author Shane Edelstein, Kalan Roye
  */
 #include "Appointments.h"
 
@@ -16,21 +17,27 @@ AppointmentsHandler::handle(const http::request<http::string_body> &req,
 
   const unsigned ver = req.version();
   const bool ka = req.keep_alive();
-  // Use a switch to determine which specific appointment-related operation to perform based on the URL path and HTTP method
+
+  // The HttpSession strips the handler prefix before calling handle(), so
+  // path_parts contains only the segments that follow "/appointments".
+  // Switching on path depth is the cleanest way to separate collection-level
+  // operations (depth 1) from resource-level (depth 2) and sub-resource (depth 3).
   switch (path_parts.size())
   {
   case 1:
     if (req.method() == http::verb::post)
     {
-      // POST /appointments
+      // POST /appointments — create a new appointment request
       co_return co_await createAppointment(req, ver, ka, ctx, pool);
     }
+    // The path "/appointments" is valid but no other verb is supported here.
+    // Return 405 (not 404) so the client knows the URL exists but the method is wrong.
     co_return http_utils::make_error(http::status::method_not_allowed,
                                      "Method not allowed", ver, ka);
   case 2:
     if (req.method() == http::verb::get)
     {
-      // GET /appointments/{id}
+      // GET /appointments/{id} — fetch a single appointment by ID
       AppointmentId id = http_utils::parse_int(path_parts[1]);
       if (id < 0)
         co_return http_utils::make_error(http::status::bad_request,
@@ -41,19 +48,16 @@ AppointmentsHandler::handle(const http::request<http::string_body> &req,
                                      "Method not allowed", ver, ka);
   case 3:
   {
+    // Both sub-resource routes share the same appointment ID at path_parts[1],
+    // so parse it once and reuse it in whichever branch matches.
     AppointmentId id = http_utils::parse_int(path_parts[1]);
     if (id < 0)
       co_return http_utils::make_error(http::status::bad_request,
                                        "Invalid Appointment ID", ver, ka);
     if (path_parts[2] == "status" && req.method() == http::verb::patch)
     {
-      // PATCH /appointments/{id}/status
+      // PATCH /appointments/{id}/status — advance the appointment lifecycle state
       co_return co_await updateAppointmentStatus(id, req, ver, ka, ctx, pool, auth);
-    }
-    if (path_parts[2] == "job" && req.method() == http::verb::post)
-    {
-      // POST /appointments/{id}/job
-      co_return co_await startJob(id, req, ver, ka, ctx, pool);
     }
     co_return http_utils::make_error(http::status::not_found,
                                      "Not found", ver, ka);
@@ -70,6 +74,8 @@ AppointmentsHandler::createAppointment(const http::request<http::string_body> &r
                                        unsigned ver, bool ka,
                                        ServiceContext &ctx, net::thread_pool &pool)
 {
+  // Phase 1: parse raw JSON. A catch-all here catches completely malformed bodies
+  // (syntax errors, binary data, etc.) separately from field-level problems below.
   json body;
   bool parseOk = true;
   try
@@ -84,6 +90,10 @@ AppointmentsHandler::createAppointment(const http::request<http::string_body> &r
     co_return http_utils::make_error(http::status::bad_request,
                                      "Invalid JSON body", ver, ka);
 
+  // Phase 2: deserialise into a typed struct. This is a separate try-catch from
+  // Phase 1 because the error messages are different: parse failures mean the
+  // body isn't JSON at all, while deserialization failures mean the JSON is
+  // structurally valid but missing required fields or has wrong types.
   AppointmentCreate appointment;
   try
   {
@@ -95,6 +105,12 @@ AppointmentsHandler::createAppointment(const http::request<http::string_body> &r
                                      std::string("Bad appointment payload: ") + e.what(),
                                      ver, ka);
   }
+
+  // The Result struct is a value type returned from the co_spawn lambda.
+  // We cannot write directly into outer-scope variables from inside the lambda
+  // because the coroutine may have moved past the original stack frame by the
+  // time the lambda body executes on the thread pool. Returning a struct by
+  // value is the safe alternative.
   struct Result
   {
     AppointmentId id{-1};
@@ -102,6 +118,9 @@ AppointmentsHandler::createAppointment(const http::request<http::string_body> &r
     bool badRequest{false};
   };
 
+  // Dispatch the blocking DB write to the thread pool. CustomerService::requestAppointment
+  // acquires a SQLite write lock; running it here keeps the I/O coroutine thread free
+  // to handle other connections while we wait.
   auto res = co_await net::co_spawn(
       pool,
       [&ctx, appointment]() -> net::awaitable<Result>
@@ -113,6 +132,8 @@ AppointmentsHandler::createAppointment(const http::request<http::string_body> &r
         }
         catch (const std::invalid_argument &e)
         {
+          // invalid_argument signals a business-rule violation (e.g. mechanic
+          // not available), which maps to a 400 for the client.
           r.error = e.what();
           r.badRequest = true;
         }
@@ -131,6 +152,10 @@ AppointmentsHandler::createAppointment(const http::request<http::string_body> &r
     co_return http_utils::make_error(http::status::internal_server_error,
                                      res.error, ver, ka);
 
+  // After the appointment is persisted, open a chat conversation between the
+  // customer and mechanic as a notification. This is intentionally "best effort":
+  // the appointment already exists in the DB at this point, so a messaging failure
+  // should not undo a successful booking. Errors are only logged as warnings.
   struct ConversationResult
   {
     bool success{false};
@@ -168,6 +193,10 @@ net::awaitable<http::response<http::string_body>>
 AppointmentsHandler::getAppointmentById(AppointmentId id, unsigned ver, bool ka,
                                         ServiceContext &ctx, net::thread_pool &pool)
 {
+  // The engine returns std::optional<AppointmentDTO> rather than throwing when
+  // a record is missing. This lets us distinguish a genuine "not found" (nullopt)
+  // from an unexpected engine error (exception caught below), mapping them to
+  // 404 and 500 respectively.
   struct Result
   {
     std::optional<AppointmentDTO> appointment;
@@ -208,6 +237,9 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
                                              ServiceContext &ctx, net::thread_pool &pool,
                                              const std::optional<AuthInfo> &auth)
 {
+  // Status changes are actor-scoped: we need to know who is making the request
+  // to enforce which transitions are permitted. Reads (getAppointmentById) are
+  // public, but writes must be authenticated.
   if (!auth.has_value())
   {
     co_return http_utils::make_error(http::status::unauthorized,
@@ -228,6 +260,9 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
     co_return http_utils::make_error(http::status::bad_request,
                                      "Invalid JSON body", ver, ka);
 
+  // Extract the required "status" field and optional "scheduledAt" / "note" fields.
+  // "scheduledAt" carries the agreed appointment time when confirming or proposing a
+  // reschedule. "note" lets either party attach a message to the transition.
   AppointmentStatus statusUpdate;
   std::optional<std::string> scheduledAt;
   std::optional<std::string> note;
@@ -258,6 +293,9 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
                                      std::string("Bad status update payload: ") + e.what(), ver, ka);
   }
 
+  // The Result struct carries multiple error-classification flags because the
+  // engine throws plain std::runtime_error with a descriptive message rather
+  // than typed exceptions. We inspect the message text to decide the HTTP status.
   struct Result
   {
     bool success{false};
@@ -268,6 +306,8 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
     std::optional<AppointmentDTO> appointment;
   };
 
+  // Copy auth by value so the lambda captures a stable copy, not a reference
+  // to a stack variable that may no longer be alive when the pool thread runs.
   const AuthInfo actor = *auth;
 
   auto res = co_await net::co_spawn(
@@ -277,6 +317,10 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
         Result r;
         try
         {
+          // applyAppointmentTransition is the state-machine enforcement layer.
+          // It validates that the requested transition is legal for this actor's
+          // role (e.g. only the mechanic can move from REQUESTED → CONFIRMED)
+          // and persists the change atomically.
           r.success = ctx.customerService.applyAppointmentTransition(
               id,
               actor.userId,
@@ -294,6 +338,9 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
         }
         catch (const std::runtime_error &e)
         {
+          // The engine has no HTTP dependency, so it signals forbidden/not-found
+          // conditions via runtime_error messages with predictable keywords.
+          // We scan the message here to map them to the correct HTTP status codes.
           r.error = e.what();
           const std::string msg = r.error;
           if (msg.find("forbidden") != std::string::npos)
@@ -325,6 +372,9 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
     co_return http_utils::make_error(http::status::bad_request,
                                      "Could not update appointment status", ver, ka);
 
+  // When the appointment moves to SCHEDULED, both parties have agreed on the time.
+  // This is the right moment to open a work-order job so that the appointment
+  // appears on the mechanic's dashboard immediately — before the vehicle is dropped off.
   if (statusUpdate == AppointmentStatus::SCHEDULED &&
       (actor.role == UserRole::CUSTOMER || actor.role == UserRole::MECHANIC) &&
       res.appointment.has_value())
@@ -351,6 +401,10 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
           catch (const std::exception &e)
           {
             r.error = e.what();
+            // A UNIQUE constraint on jobs.appointmentId means a job already exists
+            // for this appointment. This can happen if the status transition is
+            // retried after a partial failure. Treating it as success makes the
+            // operation idempotent rather than surfacing a spurious error.
             if (r.error.find("UNIQUE constraint failed") != std::string::npos &&
                 r.error.find("jobs.appointmentId") != std::string::npos)
             {
@@ -373,6 +427,9 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
       std::string error;
     };
 
+    // Notify the other party that the appointment time was accepted. The recipient
+    // is whoever is not the current actor: a mechanic notifies the customer and
+    // vice versa.
     const std::string acceptedAt = res.appointment->scheduledAt;
     const UserId recipientId = (actor.role == UserRole::MECHANIC) ? customerId : mechanicId;
     auto acceptedMessageRes = co_await net::co_spawn(
@@ -404,6 +461,9 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
       std::cerr << "Warning: failed to send acceptance notification: " << acceptedMessageRes.error << std::endl;
   }
 
+  // When a reschedule is proposed, send the proposed time and note as a chat
+  // message to the other party. We only send if a note was provided — a blank
+  // message would reach the recipient with no useful context.
   if (statusUpdate == AppointmentStatus::RESCHEDULE_PROPOSED &&
       note.has_value() &&
       !note->empty() &&
@@ -447,72 +507,4 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
                                            json{{"message", "Appointment status updated successfully"},
                                                 {"status", statusUpdate}},
                                            ver, ka);
-}
-
-// POST /appointments/{id}/job
-// TODO: FOR THIS ENDPOINT, WE PROBABLY ALSO NEED TO PASS THE MECHANIC ID IN THE BODY, OR SOMEHOW AUTHENTICATE THE MECHANIC, TO ENSURE THEY HAVE THE RIGHT TO START A JOB FOR THIS APPOINTMENT
-// FOR NOW WE PASS THE ENTIRE APPOINTMENT DTO
-net::awaitable<http::response<http::string_body>>
-AppointmentsHandler::startJob(AppointmentId id, const http::request<http::string_body> &req,
-                              unsigned ver, bool ka,
-                              ServiceContext &ctx, net::thread_pool &pool)
-{
-  json body;
-  bool parseOk = true;
-  try
-  {
-    body = json::parse(req.body());
-  }
-  catch (...)
-  {
-    parseOk = false;
-  }
-  if (!parseOk)
-    co_return http_utils::make_error(http::status::bad_request,
-                                     "Invalid JSON body", ver, ka);
-  AppointmentDTO appointment;
-  try
-  {
-    appointment = body.get<AppointmentDTO>();
-  }
-  catch (const std::exception &e)
-  {
-    co_return http_utils::make_error(http::status::bad_request,
-                                     std::string("Bad appointment payload: ") + e.what(),
-                                     ver, ka);
-  }
-
-  struct Result
-  {
-    bool success{false};
-    std::string error;
-  };
-
-  auto res = co_await net::co_spawn(
-      pool,
-      [&ctx, id, appointment]() mutable -> net::awaitable<Result>
-      {
-        Result r;
-        try
-        {
-          ctx.mechanicService.startJobFromAppointment(appointment.mechanicId, id);
-          r.success = true;
-        }
-        catch (const std::exception &e)
-        {
-          r.error = e.what();
-        }
-        co_return r;
-      },
-      net::use_awaitable);
-
-  if (!res.error.empty())
-    co_return http_utils::make_error(http::status::internal_server_error,
-                                     res.error, ver, ka);
-  if (!res.success)
-    co_return http_utils::make_error(http::status::bad_request,
-                                     "Could not start job from appointment", ver, ka);
-
-  co_return http_utils::make_json_response(http::status::ok,
-                                           json{{"message", "Work order opened and awaiting vehicle drop-off"}}, ver, ka);
 }

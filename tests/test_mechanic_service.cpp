@@ -208,10 +208,10 @@ protected:
   };
 
   /**
-   * @brief Create all prerequisite entities and start a job.
+    * @brief Create all prerequisite entities and create a job from appointment data.
    *
    * Creates a customer, mechanic with profile, vehicle, symptom form,
-   * confirmed appointment, and starts a job from it.
+    * confirmed appointment, and creates a job from it.
    *
    * @param db  Active DatabaseManager instance.
    * @param svc MechanicService instance.
@@ -224,7 +224,8 @@ protected:
     auto vid = createTestVehicle(db, cid);
     auto fid = createTestSymptomForm(db, cid, vid);
     auto apptId = createConfirmedAppointment(db, cid, mid, vid, fid);
-    auto jobId = svc.startJobFromAppointment(mid, apptId);
+    auto jobId = db.createJobFromAppointment(apptId);
+    db.updateAppointmentStatus(apptId, AppointmentStatus::IN_PROGRESS);
     return {cid, mid, vid, fid, apptId, jobId};
   }
 
@@ -334,10 +335,10 @@ TEST_F(MechanicServiceTests, GetMechanicProfile_WithReviews)
 
   // Each review needs its own job (UNIQUE constraint on reviews.jobId)
   auto apptId1 = createConfirmedAppointment(db, cid, mid, vid, fid);
-  auto jobId1 = svc.startJobFromAppointment(mid, apptId1);
+  auto jobId1 = db.createJobFromAppointment(apptId1);
 
   auto apptId2 = createConfirmedAppointment(db, cid, mid, vid, fid);
-  auto jobId2 = svc.startJobFromAppointment(mid, apptId2);
+  auto jobId2 = db.createJobFromAppointment(apptId2);
 
   ReviewRecord r1;
   r1.customerId = cid;
@@ -484,86 +485,6 @@ TEST_F(MechanicServiceTests, SearchMechanics_BySpecialty)
 /// @}
 
 // =====================================================================
-/// @name 5. startJobFromAppointment Tests
-/// @{
-// =====================================================================
-
-/// @brief Verify that startJobFromAppointment returns a positive JobId on success.
-TEST_F(MechanicServiceTests, StartJobFromAppointment_HappyPath)
-{
-  DatabaseManager db;
-  MechanicService svc(db);
-
-  auto cid = createTestCustomer(db, "SJ_C", "sjc@test.com");
-  auto mid = createTestMechanicWithProfile(db, svc, "SJ_M", "sjm@test.com");
-  auto vid = createTestVehicle(db, cid);
-  auto fid = createTestSymptomForm(db, cid, vid);
-  auto apptId = createConfirmedAppointment(db, cid, mid, vid, fid);
-
-  auto jobId = svc.startJobFromAppointment(mid, apptId);
-  EXPECT_GT(jobId, 0);
-
-  auto job = db.getJobById(jobId);
-  ASSERT_TRUE(job.has_value());
-  EXPECT_EQ(job->stage, JobStage::RECEIVED);
-
-  auto appt = db.getAppointmentById(apptId);
-  ASSERT_TRUE(appt.has_value());
-  EXPECT_EQ(appt->status, AppointmentStatus::IN_PROGRESS);
-}
-
-/// @brief Verify that startJobFromAppointment accepts SCHEDULED appointments.
-TEST_F(MechanicServiceTests, StartJobFromAppointment_ScheduledAllowed)
-{
-  DatabaseManager db;
-  MechanicService svc(db);
-
-  auto cid = createTestCustomer(db, "SA_C", "sac@test.com");
-  auto mid = createTestMechanicWithProfile(db, svc, "SA_M", "sam@test.com");
-  auto vid = createTestVehicle(db, cid);
-  auto fid = createTestSymptomForm(db, cid, vid);
-  auto apptId = createTestAppointment(db, cid, mid, vid, fid);
-  db.updateAppointmentStatus(apptId, AppointmentStatus::SCHEDULED);
-
-  auto jobId = svc.startJobFromAppointment(mid, apptId);
-  EXPECT_GT(jobId, 0);
-}
-
-/// @brief Verify that startJobFromAppointment throws for appointments that are neither CONFIRMED nor SCHEDULED.
-TEST_F(MechanicServiceTests, StartJobFromAppointment_WrongStatus)
-{
-  DatabaseManager db;
-  MechanicService svc(db);
-
-  auto cid = createTestCustomer(db, "WS_C", "wsc@test.com");
-  auto mid = createTestMechanicWithProfile(db, svc, "WS_M", "wsm@test.com");
-  auto vid = createTestVehicle(db, cid);
-  auto fid = createTestSymptomForm(db, cid, vid);
-  // Appointment stays REQUESTED (not CONFIRMED)
-  auto apptId = createTestAppointment(db, cid, mid, vid, fid);
-
-  EXPECT_THROW(svc.startJobFromAppointment(mid, apptId), std::runtime_error);
-}
-
-/// @brief Verify that startJobFromAppointment throws when mechanic doesn't own appointment.
-TEST_F(MechanicServiceTests, StartJobFromAppointment_WrongMechanic)
-{
-  DatabaseManager db;
-  MechanicService svc(db);
-
-  auto cid = createTestCustomer(db, "WM_C", "wmc@test.com");
-  auto mid1 = createTestMechanicWithProfile(db, svc, "WM_M1", "wmm1@test.com");
-  auto mid2 = createTestMechanicWithProfile(db, svc, "WM_M2", "wmm2@test.com");
-  auto vid = createTestVehicle(db, cid);
-  auto fid = createTestSymptomForm(db, cid, vid);
-  auto apptId = createConfirmedAppointment(db, cid, mid1, vid, fid);
-
-  EXPECT_THROW(svc.startJobFromAppointment(mid2, apptId), std::runtime_error);
-}
-
-/// @}
-
-// =====================================================================
 /// @name 6. getJob Tests
 /// @{
 // =====================================================================
@@ -603,7 +524,7 @@ TEST_F(MechanicServiceTests, GetJob_WithNotes)
   svc.addJobNote(setup.mechId, setup.jobId, "Second note");
 
   auto dto = svc.getJob(setup.jobId);
-  // startJobFromAppointment adds an initial "Job started" note,
+  // Job creation adds an initial note,
   // plus our 2 manual notes
   EXPECT_GE(dto.notes.size(), 3u);
 }
@@ -740,7 +661,7 @@ TEST_F(MechanicServiceTests, ListJobNotes_HappyPath)
   svc.addJobNote(setup.mechId, setup.jobId, "Note B");
 
   auto notes = svc.listJobNotes(setup.jobId);
-  // "Job started" from startJobFromAppointment + "Note A" + "Note B"
+  // Initial note from job creation + "Note A" + "Note B"
   EXPECT_GE(notes.size(), 3u);
 }
 
@@ -753,7 +674,7 @@ TEST_F(MechanicServiceTests, ListJobNotes_OnlyInitialNote)
   auto setup = createFullJobSetup(db, svc);
 
   auto notes = svc.listJobNotes(setup.jobId);
-  // Should have at least the "Job started" note from startJobFromAppointment
+  // Should have at least the initial note from job creation
   EXPECT_GE(notes.size(), 1u);
 }
 
@@ -857,7 +778,7 @@ TEST_F(MechanicServiceTests, ListOpenJobs_FilteredByMechanic)
   auto vid1 = createTestVehicle(db, cid1);
   auto fid1 = createTestSymptomForm(db, cid1, vid1);
   auto appt1 = createConfirmedAppointment(db, cid1, mid1, vid1, fid1);
-  auto job1 = svc.startJobFromAppointment(mid1, appt1);
+  auto job1 = db.createJobFromAppointment(appt1);
 
   auto cid2 = createTestCustomer(db, "MJC2", "mjc2@test.com");
   auto mid2 = createTestMechanicWithProfile(db, svc, "MJM2", "mjm2@test.com");
@@ -871,7 +792,7 @@ TEST_F(MechanicServiceTests, ListOpenJobs_FilteredByMechanic)
   auto vid2 = db.createVehicle(cid2, v2);
   auto fid2 = createTestSymptomForm(db, cid2, vid2);
   auto appt2 = createConfirmedAppointment(db, cid2, mid2, vid2, fid2);
-  auto job2 = svc.startJobFromAppointment(mid2, appt2);
+  auto job2 = db.createJobFromAppointment(appt2);
 
   auto jobsForMid1 = svc.listOpenJobs(mid1);
   ASSERT_EQ(jobsForMid1.size(), 1u);
@@ -975,7 +896,7 @@ TEST_F(MechanicServiceTests, ListMyReviews_HappyPath)
   auto vid = createTestVehicle(db, cid);
   auto fid = createTestSymptomForm(db, cid, vid);
   auto apptId = createConfirmedAppointment(db, cid, mid, vid, fid);
-  auto jobId = svc.startJobFromAppointment(mid, apptId);
+  auto jobId = db.createJobFromAppointment(apptId);
 
   ReviewRecord r;
   r.customerId = cid;
@@ -1016,10 +937,10 @@ TEST_F(MechanicServiceTests, ListMyReviews_Multiple)
 
   // Each review needs its own job (UNIQUE constraint on reviews.jobId)
   auto apptId1 = createConfirmedAppointment(db, cid, mid, vid, fid);
-  auto jobId1 = svc.startJobFromAppointment(mid, apptId1);
+  auto jobId1 = db.createJobFromAppointment(apptId1);
 
   auto apptId2 = createConfirmedAppointment(db, cid, mid, vid, fid);
-  auto jobId2 = svc.startJobFromAppointment(mid, apptId2);
+  auto jobId2 = db.createJobFromAppointment(apptId2);
 
   ReviewRecord r1;
   r1.customerId = cid;

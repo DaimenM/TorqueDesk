@@ -1,6 +1,7 @@
 /**
  * @file EndpointHandler.h
  * @brief Abstract base for all REST endpoint handlers.
+ * @author Shane Edelstein, Kalan Roye
  */
 #pragma once
 

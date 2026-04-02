@@ -1,6 +1,7 @@
 /**
  * @file Customers.cpp
  * @brief Auth (register/login/logout) and user-profile CRUD implementation.
+ * @author Shane Edelstein, Kalan Roye
  */
 #include "Customers.h"
 #include "../JwtManager.h"
@@ -9,6 +10,10 @@ using json = nlohmann::json;
 
 namespace
 {
+    // Ownership check used by every /users/{id} route. A user may only access
+    // their own record — there is no admin role that can bypass this. Placing
+    // it in an anonymous namespace keeps it file-local without polluting the
+    // class interface.
     bool canAccessUserRoute(const std::optional<AuthInfo> &auth, UserId userId)
     {
         return auth.has_value() && auth->userId == userId;
@@ -31,6 +36,9 @@ CustomersHandler::handle(const http::request<http::string_body> &req,
     const bool ka = req.keep_alive();
 
     // ── POST /auth/register, /auth/login or /auth/logout ────────────────────────
+    // The /auth sub-tree is checked first because it does not require authentication
+    // and its path structure differs from /users. All three auth routes share the
+    // same method (POST), so we gate on that before branching by action name.
     if (path_parts.size() == 2 && path_parts[0] == "auth")
     {
         if (req.method() != http::verb::post)
@@ -48,6 +56,9 @@ CustomersHandler::handle(const http::request<http::string_body> &req,
                                              "Not found", ver, ka);
     }
 
+    // All remaining routes must start with "users" and include a numeric ID.
+    // Rejecting early here prevents us from parsing and checking auth on paths
+    // that will never match any handler below.
     if (path_parts.size() < 2 || path_parts[0] != "users")
         co_return http_utils::make_error(http::status::not_found,
                                          "Not found", ver, ka);
@@ -58,6 +69,8 @@ CustomersHandler::handle(const http::request<http::string_body> &req,
         co_return http_utils::make_error(http::status::bad_request,
                                          "Invalid user ID", ver, ka);
 
+    // Enforce ownership before doing any database work. This single check covers
+    // all /users/{id} sub-routes so individual handlers don't each need to repeat it.
     if (!canAccessUserRoute(auth, userId))
         co_return http_utils::make_error(http::status::forbidden,
                                          "Forbidden", ver, ka);
@@ -168,6 +181,8 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
         co_return http_utils::make_error(http::status::bad_request,
                                          "Invalid JSON body", ver, ka);
 
+    // Validate required fields before building the DTO to give the client
+    // a clear error message rather than a cryptic deserialization exception.
     if (!body.contains("email") || !body.contains("password"))
         co_return http_utils::make_error(http::status::bad_request,
                                          "Missing 'email' and/or 'password'", ver, ka);
@@ -177,6 +192,8 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
     std::string phone = body.value("phone", "");
     std::string password = body["password"].get<std::string>();
 
+    // Default to CUSTOMER role; opt into MECHANIC only when explicitly requested.
+    // This prevents accidental privilege escalation if the field is omitted.
     UserRole role = UserRole::CUSTOMER;
     if (body.contains("role"))
     {
@@ -185,6 +202,9 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
             role = UserRole::MECHANIC;
     }
 
+    // The engine's createCustomerProfile expects a CustomerCreate with a
+    // plain-text password in the passwordHash field; the engine is responsible
+    // for hashing it before writing to the database.
     CustomerCreate cc;
     cc.fullName = fullName;
     cc.email = email;
@@ -215,6 +235,8 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
             }
             catch (const std::invalid_argument &e)
             {
+                // invalid_argument signals a business-rule violation such as a
+                // duplicate email address, which maps to 400 for the client.
                 r.error = e.what();
                 r.badRequest = true;
             }
@@ -231,12 +253,18 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
     if (!res.error.empty())
         co_return http_utils::make_error(http::status::internal_server_error, res.error, ver, ka);
 
-    // If mechanic, create mechanic profile with the values in the body
+    // If mechanic, create mechanic profile with the values in the body.
+    // This second write is intentionally non-fatal: if it fails, the user account
+    // already exists and is valid. Swallowing the error here avoids a partially
+    // created state being reported as a registration failure.
     if (role == UserRole::MECHANIC)
     {
         std::string displayName = fullName;
         std::string shopName = body.value("shopName", std::string{});
         std::vector<std::string> specialties = body.value("specialties", std::vector<std::string>());
+
+        // hourlyRate can arrive as a JSON number or as a quoted string from some
+        // clients; handle both to avoid silently defaulting to 0.0.
         std::double_t hourlyRate = 0.0;
         if (body.contains("hourlyRate"))
         {
@@ -278,6 +306,8 @@ CustomersHandler::registerUser(const http::request<http::string_body> &req,
             net::use_awaitable);
     }
 
+    // Generate a JWT so the client is immediately authenticated after registration,
+    // removing the need for a separate login call.
     std::string token = JwtManager::generateToken(res.user->userId, res.user->role);
 
     // Build the nested Session DTO
@@ -329,6 +359,8 @@ CustomersHandler::loginUser(const http::request<http::string_body> &req,
         std::string error;
     };
 
+    // AuthService::loginUser performs the hash comparison, which is
+    // intentionally slow and must run on the thread pool to avoid blocking I/O.
     auto res = co_await net::co_spawn(
         pool,
         [&ctx, email, password]() -> net::awaitable<Result>
@@ -348,6 +380,10 @@ CustomersHandler::loginUser(const http::request<http::string_body> &req,
 
     if (!res.error.empty())
         co_return http_utils::make_error(http::status::internal_server_error, res.error, ver, ka);
+
+    // The engine returns nullopt for bad credentials rather than throwing, to
+    // keep the distinction between "wrong password" and unexpected errors clear.
+    // We respond with 401 rather than 404 to avoid revealing whether the email exists.
     if (!res.user.has_value())
         co_return http_utils::make_error(http::status::unauthorized,
                                          "Invalid email or password", ver, ka);
@@ -374,6 +410,9 @@ CustomersHandler::loginUser(const http::request<http::string_body> &req,
 net::awaitable<http::response<http::string_body>>
 CustomersHandler::logoutUser(unsigned ver, bool ka)
 {
+    // JWTs are stateless — there is no server-side session to invalidate.
+    // This endpoint simply acknowledges the client's intent to log out.
+    // The client is responsible for discarding its token locally.
     json responseBody = {
         {"success", true},
         {"message", "Logged out"}};
@@ -390,6 +429,8 @@ net::awaitable<http::response<http::string_body>>
 CustomersHandler::getUser(UserId userId, unsigned ver, bool ka,
                           ServiceContext &ctx, net::thread_pool &pool)
 {
+    // The engine returns optional<CustomerDTO> rather than throwing for missing
+    // users, so we use nullopt to distinguish 404 from an engine error (500).
     struct Result
     {
         std::optional<CustomerDTO> user;
@@ -445,6 +486,8 @@ CustomersHandler::updateUser(UserId userId,
         co_return http_utils::make_error(http::status::bad_request,
                                          "Invalid JSON body", ver, ka);
 
+    // CustomerProfileUpdate is a partial-update DTO: only fields present in
+    // the JSON are updated by the engine; absent fields retain their current values.
     CustomerProfileUpdate updates = body.get<CustomerProfileUpdate>();
 
     struct Result
@@ -473,6 +516,9 @@ CustomersHandler::updateUser(UserId userId,
     if (!res.error.empty())
         co_return http_utils::make_error(http::status::internal_server_error,
                                          res.error, ver, ka);
+
+    // ok == false means either the user does not exist or the update produced
+    // zero affected rows (e.g. all submitted values were identical to stored ones).
     if (!res.ok)
         co_return http_utils::make_error(http::status::not_found,
                                          "User not found or no changes applied", ver, ka);
@@ -560,6 +606,9 @@ CustomersHandler::updatePassword(UserId userId,
             Result r;
             try
             {
+                // Hash the plain-text password via AuthService (Argon2id) before
+                // storing it. The hashing call is CPU-intensive and must remain on
+                // the thread pool, not the I/O thread.
                 r.ok = ctx.customerService.updateCustomerPasswordHash(
                     userId, ctx.authService.hashPassword(newPassword));
             }
@@ -618,6 +667,7 @@ CustomersHandler::getVehiclesForUser(UserId userId, unsigned ver, bool ka,
         co_return http_utils::make_error(http::status::internal_server_error,
                                          res.error, ver, ka);
 
+    // An empty vehicles array is a valid response — new users have no vehicles yet.
     co_return http_utils::make_json_response(http::status::ok,
                                              json(res.vehicles), ver, ka);
 }
@@ -673,6 +723,8 @@ CustomersHandler::addVehicleForUser(UserId userId,
             }
             catch (const std::invalid_argument &e)
             {
+                // invalid_argument indicates a business-rule violation (e.g. the
+                // user does not exist), which maps to 400 rather than 500.
                 r.error = e.what();
                 r.badRequest = true;
             }
