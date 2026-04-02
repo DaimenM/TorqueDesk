@@ -53,15 +53,15 @@ private:
 	void setRescheduleSectionVisible(bool visible);
 	void submitAppointmentStatus(const QString &nextStatus);
 	void submitAppointmentStatusPayload(const QJsonObject &appointment,
-								 const QString &nextStatus,
-								 bool fromForms,
-								 AppointmentId sourceAppointmentId);
+																			const QString &nextStatus,
+																			bool fromForms,
+																			AppointmentId sourceAppointmentId);
 	void submitRescheduleProposal(const QJsonObject &appointment,
-							   bool fromForms,
-							   AppointmentId sourceAppointmentId);
+																bool fromForms,
+																AppointmentId sourceAppointmentId);
 	bool promptRescheduleProposal(const QString &currentScheduledAt,
-						   QString *scheduledAtOut,
-						   QString *noteOut);
+																QString *scheduledAtOut,
+																QString *noteOut);
 	void handleFormItemClicked(QListWidgetItem *item);
 	void tryOpenAcceptedAppointmentDetail(AppointmentId appointmentId);
 	void showStatus(const QString &message);

@@ -20,7 +20,8 @@ class QTimer;
 class QShowEvent;
 class QHideEvent;
 
-class MyAppointmentsPage : public QWidget {
+class MyAppointmentsPage : public QWidget
+{
     Q_OBJECT
 
 public:
@@ -30,8 +31,8 @@ public:
     void setMechanicId(UserId mechanicId);
     void loadAppointments();
 
-    signals:
-        void backRequested();
+signals:
+    void backRequested();
 
 private slots:
     void onAppointmentsLoaded(const QJsonArray &appointments);
@@ -56,37 +57,37 @@ private:
                     const QString &scheduledAt,
                     const QString &status);
 
-    MechanicService      *m_service     = nullptr;
-    UserId                m_mechanicId  = -1;
-    QString               m_selectedAppointmentId;
-    QString               m_selectedStatus;
-    UserId                m_selectedCustomerId = -1;
-    UserId                m_selectedMechanicId = -1;
-    QTimer               *m_pollTimer = nullptr;
-    bool                  m_requestInFlight = false;
-    bool                  m_actionInFlight = false;
+    MechanicService *m_service = nullptr;
+    UserId m_mechanicId = -1;
+    QString m_selectedAppointmentId;
+    QString m_selectedStatus;
+    UserId m_selectedCustomerId = -1;
+    UserId m_selectedMechanicId = -1;
+    QTimer *m_pollTimer = nullptr;
+    bool m_requestInFlight = false;
+    bool m_actionInFlight = false;
 
     // List panel
-    QStackedWidget *m_stack        = nullptr;
-    QWidget        *m_listPanel    = nullptr;
-    QListWidget    *m_list         = nullptr;
-    QLabel         *m_emptyLabel   = nullptr;
+    QStackedWidget *m_stack = nullptr;
+    QWidget *m_listPanel = nullptr;
+    QListWidget *m_list = nullptr;
+    QLabel *m_emptyLabel = nullptr;
 
     // Detail panel
-    QWidget     *m_detailPanel      = nullptr;
-    QLabel      *m_detailCustomer   = nullptr;
-    QLabel      *m_detailVehicle    = nullptr;
-    QLabel      *m_detailSymptoms   = nullptr;
-    QLabel      *m_detailScheduled  = nullptr;
-    QLabel      *m_detailStatus     = nullptr;
-    QLabel      *m_proposalTitle    = nullptr;
-    QLineEdit   *m_proposedTimeInput = nullptr;
-    QLineEdit   *m_proposalNoteInput = nullptr;
-    QPushButton *m_acceptButton     = nullptr;
-    QPushButton *m_declineButton    = nullptr;
-    QPushButton *m_proposeButton    = nullptr;
+    QWidget *m_detailPanel = nullptr;
+    QLabel *m_detailCustomer = nullptr;
+    QLabel *m_detailVehicle = nullptr;
+    QLabel *m_detailSymptoms = nullptr;
+    QLabel *m_detailScheduled = nullptr;
+    QLabel *m_detailStatus = nullptr;
+    QLabel *m_proposalTitle = nullptr;
+    QLineEdit *m_proposedTimeInput = nullptr;
+    QLineEdit *m_proposalNoteInput = nullptr;
+    QPushButton *m_acceptButton = nullptr;
+    QPushButton *m_declineButton = nullptr;
+    QPushButton *m_proposeButton = nullptr;
     QPushButton *m_detailBackButton = nullptr;
 
-    QLabel      *m_errorLabel  = nullptr;
-    QPushButton *m_backButton  = nullptr;
+    QLabel *m_errorLabel = nullptr;
+    QPushButton *m_backButton = nullptr;
 };

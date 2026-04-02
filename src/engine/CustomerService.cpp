@@ -39,7 +39,8 @@ VehicleId CustomerService::addVehicle(UserId customerId, const VehicleCreate &ve
 		throw std::runtime_error("addVehicle: user is not a customer");
 	}
 
-	if(validator.validateVehicle(vehicle) == false){
+	if (validator.validateVehicle(vehicle) == false)
+	{
 		throw std::invalid_argument("addVehicle: invalid vehicle payload");
 	}
 
@@ -729,11 +730,11 @@ bool CustomerService::updateAppointmentStatus(AppointmentId appointmentId, Appoi
 }
 
 bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
-											 UserId actorUserId,
-											 UserRole actorRole,
-											 AppointmentStatus targetStatus,
-											 const std::optional<std::string> &scheduledAt,
-											 const std::optional<std::string> &cancellationReason)
+																								 UserId actorUserId,
+																								 UserRole actorRole,
+																								 AppointmentStatus targetStatus,
+																								 const std::optional<std::string> &scheduledAt,
+																								 const std::optional<std::string> &cancellationReason)
 {
 	if (appointmentId <= 0)
 	{
@@ -758,8 +759,8 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 
 	const bool isCustomerActor = (actorRole == UserRole::CUSTOMER);
 	const bool ownsAppointment = isCustomerActor
-								 ? (appointment->customerId == actorUserId)
-								 : (appointment->mechanicId == actorUserId);
+																	 ? (appointment->customerId == actorUserId)
+																	 : (appointment->mechanicId == actorUserId);
 	if (!ownsAppointment)
 	{
 		throw std::runtime_error("applyAppointmentTransition: forbidden");
@@ -770,13 +771,13 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 	if (isCustomerActor)
 	{
 		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
-			targetStatus == AppointmentStatus::SCHEDULED)
+				targetStatus == AppointmentStatus::SCHEDULED)
 		{
 			return db->updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
 		}
 
 		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
-			targetStatus == AppointmentStatus::RESCHEDULE_PROPOSED)
+				targetStatus == AppointmentStatus::RESCHEDULE_PROPOSED)
 		{
 			if (!scheduledAt.has_value() || scheduledAt->empty())
 			{
@@ -811,7 +812,7 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 		}
 
 		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
-			targetStatus == AppointmentStatus::CANCELLED)
+				targetStatus == AppointmentStatus::CANCELLED)
 		{
 			if (cancellationReason.has_value() && !cancellationReason->empty())
 			{
@@ -824,15 +825,15 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 	}
 
 	if ((currentStatus == AppointmentStatus::REQUESTED || currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
-		targetStatus == AppointmentStatus::SCHEDULED)
+			targetStatus == AppointmentStatus::SCHEDULED)
 	{
 		return db->updateAppointmentStatus(appointmentId, AppointmentStatus::SCHEDULED);
 	}
 
 	if ((currentStatus == AppointmentStatus::REQUESTED ||
-		 currentStatus == AppointmentStatus::SCHEDULED ||
-		 currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
-		targetStatus == AppointmentStatus::CANCELLED)
+			 currentStatus == AppointmentStatus::SCHEDULED ||
+			 currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
+			targetStatus == AppointmentStatus::CANCELLED)
 	{
 		if (cancellationReason.has_value() && !cancellationReason->empty())
 		{
@@ -842,9 +843,9 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 	}
 
 	if ((currentStatus == AppointmentStatus::REQUESTED ||
-		 currentStatus == AppointmentStatus::SCHEDULED ||
-		 currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
-		targetStatus == AppointmentStatus::RESCHEDULE_PROPOSED)
+			 currentStatus == AppointmentStatus::SCHEDULED ||
+			 currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
+			targetStatus == AppointmentStatus::RESCHEDULE_PROPOSED)
 	{
 		if (!scheduledAt.has_value() || scheduledAt->empty())
 		{

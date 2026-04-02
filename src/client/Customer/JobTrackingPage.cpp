@@ -34,86 +34,88 @@
 
 namespace
 {
-constexpr int kJobIdRole = Qt::UserRole + 1;
-constexpr int kAppointmentIdRole = Qt::UserRole + 2;
-constexpr int kFormStatusRole = Qt::UserRole + 3;
-constexpr int kFormAppointmentPayloadRole = Qt::UserRole + 4;
+	constexpr int kJobIdRole = Qt::UserRole + 1;
+	constexpr int kAppointmentIdRole = Qt::UserRole + 2;
+	constexpr int kFormStatusRole = Qt::UserRole + 3;
+	constexpr int kFormAppointmentPayloadRole = Qt::UserRole + 4;
 }
 
 JobTrackingPage::JobTrackingPage(TorqueNetworkManager *networkManager, CustomerService *customerService, QWidget *parent)
-	: QWidget(parent), networkManager_(networkManager), customerService_(customerService)
+		: QWidget(parent), networkManager_(networkManager), customerService_(customerService)
 {
 	buildUi();
 
 	if (customerService_)
 	{
 		connect(customerService_, &CustomerService::appointmentStatusUpdated, this,
-				[this](const QString &nextStatus) {
-					const bool fromForms = pendingStatusFromForms_;
-					const AppointmentId sourceAppointmentId = pendingStatusAppointmentId_;
-					const QString targetStatus = pendingStatusTarget_;
-
-					acceptRescheduleButton_->setEnabled(true);
-					declineRescheduleButton_->setEnabled(true);
-					rescheduleButton_->setEnabled(true);
-					formsList_->setEnabled(true);
-
-					pendingStatusFromForms_ = false;
-					pendingStatusAppointmentId_ = -1;
-					pendingStatusTarget_.clear();
-
-					if (fromForms)
-					{
-						showStatus(nextStatus == QStringLiteral("SCHEDULED")
-								   ? tr("Reschedule accepted.")
-								   : (nextStatus == QStringLiteral("RESCHEDULE_PROPOSED")
-										  ? tr("New time proposed to mechanic.")
-										  : tr("Appointment declined.")));
-
-						loadSymptomForms();
-						loadJobs();
-
-						if (targetStatus == QStringLiteral("SCHEDULED") && sourceAppointmentId > 0)
+						[this](const QString &nextStatus)
 						{
-							tryOpenAcceptedAppointmentDetail(sourceAppointmentId);
-						}
-						return;
-					}
+							const bool fromForms = pendingStatusFromForms_;
+							const AppointmentId sourceAppointmentId = pendingStatusAppointmentId_;
+							const QString targetStatus = pendingStatusTarget_;
 
-					detailErrorLabel_->setVisible(false);
-					detailStatusLabel_->setText(
-						nextStatus == QStringLiteral("SCHEDULED")
-							? tr("Reschedule accepted.")
-							: (nextStatus == QStringLiteral("RESCHEDULE_PROPOSED")
-								   ? tr("New time proposed to mechanic.")
-								   : tr("Appointment declined.")));
-					detailStatusLabel_->setVisible(true);
+							acceptRescheduleButton_->setEnabled(true);
+							declineRescheduleButton_->setEnabled(true);
+							rescheduleButton_->setEnabled(true);
+							formsList_->setEnabled(true);
 
-					loadJobDetail(currentJobId_, currentAppointmentId_);
-					loadJobs();
-				});
+							pendingStatusFromForms_ = false;
+							pendingStatusAppointmentId_ = -1;
+							pendingStatusTarget_.clear();
+
+							if (fromForms)
+							{
+								showStatus(nextStatus == QStringLiteral("SCHEDULED")
+															 ? tr("Reschedule accepted.")
+															 : (nextStatus == QStringLiteral("RESCHEDULE_PROPOSED")
+																			? tr("New time proposed to mechanic.")
+																			: tr("Appointment declined.")));
+
+								loadSymptomForms();
+								loadJobs();
+
+								if (targetStatus == QStringLiteral("SCHEDULED") && sourceAppointmentId > 0)
+								{
+									tryOpenAcceptedAppointmentDetail(sourceAppointmentId);
+								}
+								return;
+							}
+
+							detailErrorLabel_->setVisible(false);
+							detailStatusLabel_->setText(
+									nextStatus == QStringLiteral("SCHEDULED")
+											? tr("Reschedule accepted.")
+											: (nextStatus == QStringLiteral("RESCHEDULE_PROPOSED")
+														 ? tr("New time proposed to mechanic.")
+														 : tr("Appointment declined.")));
+							detailStatusLabel_->setVisible(true);
+
+							loadJobDetail(currentJobId_, currentAppointmentId_);
+							loadJobs();
+						});
 
 		connect(customerService_, &CustomerService::appointmentStatusUpdateFailed, this,
-				[this](const QString &message) {
-					const bool fromForms = pendingStatusFromForms_;
-					pendingStatusFromForms_ = false;
-					pendingStatusAppointmentId_ = -1;
-					pendingStatusTarget_.clear();
+						[this](const QString &message)
+						{
+							const bool fromForms = pendingStatusFromForms_;
+							pendingStatusFromForms_ = false;
+							pendingStatusAppointmentId_ = -1;
+							pendingStatusTarget_.clear();
 
-					acceptRescheduleButton_->setEnabled(true);
-					declineRescheduleButton_->setEnabled(true);
-					rescheduleButton_->setEnabled(true);
-					formsList_->setEnabled(true);
+							acceptRescheduleButton_->setEnabled(true);
+							declineRescheduleButton_->setEnabled(true);
+							rescheduleButton_->setEnabled(true);
+							formsList_->setEnabled(true);
 
-					if (fromForms)
-					{
-						showError(message);
-						return;
-					}
+							if (fromForms)
+							{
+								showError(message);
+								return;
+							}
 
-					detailErrorLabel_->setText(message);
-					detailErrorLabel_->setVisible(true);
-				});
+							detailErrorLabel_->setText(message);
+							detailErrorLabel_->setVisible(true);
+						});
 	}
 }
 
@@ -214,7 +216,8 @@ QWidget *JobTrackingPage::buildTabsView()
 	layout->addWidget(tabs, 1);
 
 	connect(backButton, &QPushButton::clicked, this, &JobTrackingPage::backRequested);
-	connect(jobsList_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+	connect(jobsList_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item)
+					{
 		if (!item)
 			return;
 
@@ -224,8 +227,7 @@ QWidget *JobTrackingPage::buildTabsView()
 			return;
 
 		loadJobDetail(jobId, appointmentId);
-		stack_->setCurrentIndex(1);
-	});
+		stack_->setCurrentIndex(1); });
 	connect(formsList_, &QListWidget::itemClicked, this, &JobTrackingPage::handleFormItemClicked);
 
 	return page;
@@ -311,19 +313,16 @@ QWidget *JobTrackingPage::buildDetailView()
 	activityLogList_->setAlternatingRowColors(true);
 	layout->addWidget(activityLogList_, 1);
 
-	connect(backButton, &QPushButton::clicked, this, [this]() {
+	connect(backButton, &QPushButton::clicked, this, [this]()
+					{
 		stack_->setCurrentIndex(0);
-		loadJobs();
-	});
-	connect(acceptRescheduleButton_, &QPushButton::clicked, this, [this]() {
-		submitAppointmentStatus(QStringLiteral("SCHEDULED"));
-	});
-	connect(declineRescheduleButton_, &QPushButton::clicked, this, [this]() {
-		submitAppointmentStatus(QStringLiteral("CANCELLED"));
-	});
-	connect(rescheduleButton_, &QPushButton::clicked, this, [this]() {
-		submitRescheduleProposal(currentAppointment_, false, currentAppointmentId_);
-	});
+		loadJobs(); });
+	connect(acceptRescheduleButton_, &QPushButton::clicked, this, [this]()
+					{ submitAppointmentStatus(QStringLiteral("SCHEDULED")); });
+	connect(declineRescheduleButton_, &QPushButton::clicked, this, [this]()
+					{ submitAppointmentStatus(QStringLiteral("CANCELLED")); });
+	connect(rescheduleButton_, &QPushButton::clicked, this, [this]()
+					{ submitRescheduleProposal(currentAppointment_, false, currentAppointmentId_); });
 
 	return page;
 }
@@ -344,7 +343,7 @@ QWidget *JobTrackingPage::buildProgressTracker()
 	labelRow->setSpacing(8);
 
 	const QStringList labels{
-		tr("Received"), tr("Diagnostics"), tr("Parts"), tr("Repair"), tr("QA"), tr("Done")};
+			tr("Received"), tr("Diagnostics"), tr("Parts"), tr("Repair"), tr("QA"), tr("Done")};
 
 	stageCircles_.clear();
 	stageLines_.clear();
@@ -398,7 +397,8 @@ void JobTrackingPage::loadJobs()
 	}
 
 	auto *reply = networkManager_->get(QString("/users/%1/jobs").arg(userId_));
-	connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+	connect(reply, &QNetworkReply::finished, this, [this, reply]()
+					{
 		reply->deleteLater();
 
 		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -418,8 +418,7 @@ void JobTrackingPage::loadJobs()
 			return;
 		}
 
-		populateJobsList(doc.array());
-	});
+		populateJobsList(doc.array()); });
 }
 
 void JobTrackingPage::loadSymptomForms()
@@ -438,7 +437,8 @@ void JobTrackingPage::loadSymptomForms()
 	auto *forms = new QJsonArray();
 	auto *appointments = new QJsonArray();
 
-	auto finalize = [this, remaining, forms, appointments]() {
+	auto finalize = [this, remaining, forms, appointments]()
+	{
 		if (*remaining > 0)
 			return;
 
@@ -449,7 +449,8 @@ void JobTrackingPage::loadSymptomForms()
 	};
 
 	auto *symptomsReply = networkManager_->get(QString("/users/%1/symptoms").arg(userId_));
-	connect(symptomsReply, &QNetworkReply::finished, this, [this, symptomsReply, remaining, forms, finalize]() {
+	connect(symptomsReply, &QNetworkReply::finished, this, [this, symptomsReply, remaining, forms, finalize]()
+					{
 		symptomsReply->deleteLater();
 
 		const int status = symptomsReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -468,11 +469,11 @@ void JobTrackingPage::loadSymptomForms()
 		}
 
 		--(*remaining);
-		finalize();
-	});
+		finalize(); });
 
 	auto *appointmentsReply = networkManager_->get(QString("/users/%1/appointments").arg(userId_));
-	connect(appointmentsReply, &QNetworkReply::finished, this, [this, appointmentsReply, remaining, appointments, finalize]() {
+	connect(appointmentsReply, &QNetworkReply::finished, this, [this, appointmentsReply, remaining, appointments, finalize]()
+					{
 		appointmentsReply->deleteLater();
 
 		const int status = appointmentsReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -491,8 +492,7 @@ void JobTrackingPage::loadSymptomForms()
 		}
 
 		--(*remaining);
-		finalize();
-	});
+		finalize(); });
 }
 
 void JobTrackingPage::populateJobsList(const QJsonArray &jobs)
@@ -516,7 +516,8 @@ void JobTrackingPage::populateJobsList(const QJsonArray &jobs)
 		}
 	}
 
-	auto addJobItem = [this](const QJsonObject &job, bool muted) {
+	auto addJobItem = [this](const QJsonObject &job, bool muted)
+	{
 		const JobId jobId = static_cast<JobId>(job.value("jobId").toVariant().toLongLong());
 		const AppointmentId appointmentId = static_cast<AppointmentId>(job.value("appointmentId").toVariant().toLongLong());
 		const QString vehicle = job.value("vehicleDescription").toString(tr("Unknown vehicle"));
@@ -524,8 +525,8 @@ void JobTrackingPage::populateJobsList(const QJsonArray &jobs)
 		const int percent = job.value("percentComplete").toInt();
 
 		auto *item = new QListWidgetItem(
-			QString("%1 | Stage: %2 | %3%").arg(vehicle, stageText).arg(percent),
-			jobsList_);
+				QString("%1 | Stage: %2 | %3%").arg(vehicle, stageText).arg(percent),
+				jobsList_);
 		item->setData(kJobIdRole, static_cast<qint64>(jobId));
 		item->setData(kAppointmentIdRole, static_cast<qint64>(appointmentId));
 		item->setSizeHint(QSize(0, 42));
@@ -568,7 +569,8 @@ void JobTrackingPage::populateFormsList(const QJsonArray &forms, const QJsonArra
 	}
 
 	QHash<qint64, QJsonObject> appointmentByFormId;
-	auto priorityForStatus = [](const QString &status) {
+	auto priorityForStatus = [](const QString &status)
+	{
 		const QString normalized = status.trimmed().toUpper();
 		if (normalized == QStringLiteral("RESCHEDULE_PROPOSED"))
 			return 3;
@@ -617,8 +619,8 @@ void JobTrackingPage::populateFormsList(const QJsonArray &forms, const QJsonArra
 		const QString normalizedStatus = status.trimmed().toUpper();
 
 		auto *item = new QListWidgetItem(
-			QString("[%1] | Severity: %2 | Status: %3").arg(description).arg(severity).arg(status),
-			formsList_);
+				QString("[%1] | Severity: %2 | Status: %3").arg(description).arg(severity).arg(status),
+				formsList_);
 
 		if (!appointment.isEmpty())
 		{
@@ -626,7 +628,7 @@ void JobTrackingPage::populateFormsList(const QJsonArray &forms, const QJsonArra
 			item->setData(kAppointmentIdRole, static_cast<qint64>(appointmentId));
 			item->setData(kFormStatusRole, normalizedStatus);
 			item->setData(kFormAppointmentPayloadRole,
-					  QString::fromUtf8(QJsonDocument(appointment).toJson(QJsonDocument::Compact)));
+										QString::fromUtf8(QJsonDocument(appointment).toJson(QJsonDocument::Compact)));
 		}
 
 		if (normalizedStatus == QStringLiteral("RESCHEDULE_PROPOSED"))
@@ -674,7 +676,8 @@ void JobTrackingPage::loadJobDetail(JobId jobId, AppointmentId appointmentId)
 	}
 
 	auto *jobReply = networkManager_->get(QString("/jobs/%1").arg(currentJobId_));
-	connect(jobReply, &QNetworkReply::finished, this, [this, jobReply]() {
+	connect(jobReply, &QNetworkReply::finished, this, [this, jobReply]()
+					{
 		jobReply->deleteLater();
 
 		const int status = jobReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -697,11 +700,11 @@ void JobTrackingPage::loadJobDetail(JobId jobId, AppointmentId appointmentId)
 		if (pendingDetailReplies_ == 0)
 		{
 			renderJobDetail();
-		}
-	});
+		} });
 
 	auto *appointmentReply = networkManager_->get(QString("/appointments/%1").arg(currentAppointmentId_));
-	connect(appointmentReply, &QNetworkReply::finished, this, [this, appointmentReply]() {
+	connect(appointmentReply, &QNetworkReply::finished, this, [this, appointmentReply]()
+					{
 		appointmentReply->deleteLater();
 
 		const int status = appointmentReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -724,8 +727,7 @@ void JobTrackingPage::loadJobDetail(JobId jobId, AppointmentId appointmentId)
 		if (pendingDetailReplies_ == 0)
 		{
 			renderJobDetail();
-		}
-	});
+		} });
 }
 
 void JobTrackingPage::renderJobDetail()
@@ -735,11 +737,9 @@ void JobTrackingPage::renderJobDetail()
 		return;
 	}
 
-	const QString vehicle = currentJob_.value("vehicleDescription").toString(
-		currentAppointment_.value("vehicleDescription").toString(tr("N/A")));
+	const QString vehicle = currentJob_.value("vehicleDescription").toString(currentAppointment_.value("vehicleDescription").toString(tr("N/A")));
 	const QString mechanic = currentAppointment_.value("mechanicName").toString(tr("N/A"));
-	const QString started = currentJob_.value("startedAt").toString(
-		currentAppointment_.value("scheduledAt").toString(tr("N/A")));
+	const QString started = currentJob_.value("startedAt").toString(currentAppointment_.value("scheduledAt").toString(tr("N/A")));
 	const int progress = currentJob_.value("percentComplete").toInt();
 	const QString stage = currentJob_.value("currentStage").toString(QStringLiteral("RECEIVED"));
 
@@ -755,10 +755,10 @@ void JobTrackingPage::renderJobDetail()
 	{
 		const QJsonObject note = value.toObject();
 		activityLogList_->addItem(
-			QString("[%1] %2: %3")
-				.arg(note.value("createdAt").toString())
-				.arg(note.value("type").toString())
-				.arg(note.value("text").toString()));
+				QString("[%1] %2: %3")
+						.arg(note.value("createdAt").toString())
+						.arg(note.value("type").toString())
+						.arg(note.value("text").toString()));
 	}
 	if (activityLogList_->count() == 0)
 	{
@@ -769,7 +769,7 @@ void JobTrackingPage::renderJobDetail()
 	if (appointmentStatus == QStringLiteral("RESCHEDULE_PROPOSED"))
 	{
 		rescheduleTimeLabel_->setText(
-			tr("Proposed time: %1").arg(currentAppointment_.value("scheduledAt").toString()));
+				tr("Proposed time: %1").arg(currentAppointment_.value("scheduledAt").toString()));
 		rescheduleNoteLabel_->setText(tr("See Messages for mechanic note."));
 		rescheduleButton_->setVisible(true);
 		setRescheduleSectionVisible(true);
@@ -816,8 +816,8 @@ void JobTrackingPage::updateProgressTracker(int currentStageInt)
 
 		circle->setText(marker);
 		circle->setStyleSheet(
-			QString("background:%1; color:%2; border:1px solid #8a8a8a; border-radius:16px; font-weight:700;")
-				.arg(bg, fg));
+				QString("background:%1; color:%2; border:1px solid #8a8a8a; border-radius:16px; font-weight:700;")
+						.arg(bg, fg));
 	}
 
 	for (int i = 0; i < stageLines_.size(); ++i)
@@ -880,9 +880,9 @@ void JobTrackingPage::submitAppointmentStatus(const QString &nextStatus)
 }
 
 void JobTrackingPage::submitAppointmentStatusPayload(const QJsonObject &appointment,
-									 const QString &nextStatus,
-									 bool fromForms,
-									 AppointmentId sourceAppointmentId)
+																										 const QString &nextStatus,
+																										 bool fromForms,
+																										 AppointmentId sourceAppointmentId)
 {
 	if (appointment.isEmpty())
 	{
@@ -940,8 +940,8 @@ void JobTrackingPage::submitAppointmentStatusPayload(const QJsonObject &appointm
 }
 
 void JobTrackingPage::submitRescheduleProposal(const QJsonObject &appointment,
-							   bool fromForms,
-							   AppointmentId sourceAppointmentId)
+																							 bool fromForms,
+																							 AppointmentId sourceAppointmentId)
 {
 	if (appointment.isEmpty())
 	{
@@ -964,8 +964,8 @@ void JobTrackingPage::submitRescheduleProposal(const QJsonObject &appointment,
 }
 
 bool JobTrackingPage::promptRescheduleProposal(const QString &currentScheduledAt,
-						   QString *scheduledAtOut,
-						   QString *noteOut)
+																							 QString *scheduledAtOut,
+																							 QString *noteOut)
 {
 	if (!scheduledAtOut || !noteOut)
 	{
@@ -1077,7 +1077,8 @@ void JobTrackingPage::tryOpenAcceptedAppointmentDetail(AppointmentId appointment
 		return;
 
 	auto *reply = networkManager_->get(QString("/users/%1/jobs").arg(userId_));
-	connect(reply, &QNetworkReply::finished, this, [this, reply, appointmentId]() {
+	connect(reply, &QNetworkReply::finished, this, [this, reply, appointmentId]()
+					{
 		reply->deleteLater();
 
 		const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -1108,8 +1109,7 @@ void JobTrackingPage::tryOpenAcceptedAppointmentDetail(AppointmentId appointment
 			loadJobDetail(jobId, appointmentId);
 			stack_->setCurrentIndex(1);
 			return;
-		}
-	});
+		} });
 }
 
 void JobTrackingPage::showStatus(const QString &message)
@@ -1139,8 +1139,8 @@ QString JobTrackingPage::extractErrorMessage(const QByteArray &body, const QStri
 	{
 		const QJsonObject obj = doc.object();
 		const QString message = obj.value("error").toString(
-			obj.value("message").toString(
-				obj.value("detail").toString()));
+				obj.value("message").toString(
+						obj.value("detail").toString()));
 		if (!message.trimmed().isEmpty())
 			return message;
 	}

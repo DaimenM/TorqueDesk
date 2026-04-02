@@ -6,10 +6,10 @@
 
 namespace
 {
-bool canAccessMechanicRoute(const std::optional<AuthInfo> &auth, MechanicId mechanicId)
-{
-  return auth.has_value() && auth->role == UserRole::MECHANIC && auth->userId == mechanicId;
-}
+  bool canAccessMechanicRoute(const std::optional<AuthInfo> &auth, MechanicId mechanicId)
+  {
+    return auth.has_value() && auth->role == UserRole::MECHANIC && auth->userId == mechanicId;
+  }
 }
 
 net::awaitable<http::response<http::string_body>>

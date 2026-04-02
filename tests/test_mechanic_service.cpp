@@ -69,7 +69,6 @@ protected:
     uc.passwordHash = "pw";
     uc.role = UserRole::CUSTOMER;
     return db.createUser(uc);
-
   }
 
   /**
@@ -88,7 +87,7 @@ protected:
     uc.email = email;
     uc.passwordHash = "pw";
     uc.role = UserRole::MECHANIC;
-    return db.createUser(uc); 
+    return db.createUser(uc);
   }
 
   /**

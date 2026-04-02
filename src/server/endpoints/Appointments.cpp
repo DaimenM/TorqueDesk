@@ -325,7 +325,7 @@ AppointmentsHandler::updateAppointmentStatus(AppointmentId id, const http::reque
     co_return http_utils::make_error(http::status::bad_request,
                                      "Could not update appointment status", ver, ka);
 
-    if (statusUpdate == AppointmentStatus::SCHEDULED &&
+  if (statusUpdate == AppointmentStatus::SCHEDULED &&
       (actor.role == UserRole::CUSTOMER || actor.role == UserRole::MECHANIC) &&
       res.appointment.has_value())
   {
