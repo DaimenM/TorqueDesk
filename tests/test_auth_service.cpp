@@ -8,26 +8,18 @@
 #include "../src/engine/DatabaseManager.h"
 #include "../src/engine/AuthService.h"
 #include "../src/engine/RatingEngine.h"
-#include "../src/engine/ProfitabilityEngine.h"
 #include <cstdio>
 
 /// @name Minimal stub implementations
 /// @brief Required for linking — the real engine logic is not under test here.
 /// @{
 
-RatingEngine::RatingEngine(DatabaseManager &db, int recencyHalfLifeDays)
-    : db(db), recencyHalfLifeDays(recencyHalfLifeDays) {}
+RatingEngine::RatingEngine(DatabaseManager &db)
+    : db(db) {}
 
 int RatingEngine::compute(MechanicID) { return 0; }
 
 double RatingEngine::getechanicScore(MechanicID) { return 0.0; }
-
-ProfitabilityEngine::ProfitabilityEngine(DatabaseManager &db, int defaiultHourlyRate, double taxRate)
-    : db(db), defaultHourlyRate(defaiultHourlyRate), taxRate(taxRate) {}
-
-void ProfitabilityEngine::seTaxRate(double newTaxRate) { taxRate = newTaxRate; }
-
-void ProfitabilityEngine::setDefaultHourlyRate(int newRate) { defaultHourlyRate = newRate; }
 
 /// @}
 

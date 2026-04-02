@@ -202,11 +202,13 @@ void JobDetailPage::buildUI()
     m_stageLabel = new QLabel(tr("Loading..."), body);
     m_progressLabel = new QLabel(tr("Loading..."), body);
     m_startedLabel = new QLabel(tr("Loading..."), body);
+    m_customerRatingLabel = new QLabel(tr("Loading..."), body);
     infoForm->addRow(tr("Customer"), m_customerLabel);
     infoForm->addRow(tr("Vehicle"), m_vehicleLabel);
     infoForm->addRow(tr("Stage"), m_stageLabel);
     infoForm->addRow(tr("Progress"), m_progressLabel);
     infoForm->addRow(tr("Work order opened"), m_startedLabel);
+    infoForm->addRow(tr("Customer rating"), m_customerRatingLabel);
     bodyLayout->addLayout(infoForm);
 
     // ── Notes log ─────────────────────────────────────────────────────────
@@ -321,6 +323,9 @@ void JobDetailPage::loadJob(int jobId)
     m_stageLabel->setText(tr("Loading..."));
     m_progressLabel->setText(tr("Loading..."));
     m_startedLabel->setText(tr("Loading..."));
+    m_customerRatingLabel->setText(tr("Loading..."));
+
+    setReadOnlyForCompleted(false);
 
     m_service->loadJobDetail(m_jobId);
 }
@@ -333,6 +338,15 @@ void JobDetailPage::onJobLoaded(const QJsonObject &j)
     m_stageLabel->setText(currentStageText.isEmpty() ? tr("N/A") : jobStageToDisplayName(currentStageText));
     m_progressLabel->setText(QString("%1%").arg(j["percentComplete"].toInt()));
     m_startedLabel->setText(DateTimeUtils::formatIsoDateTime(j["startedAt"].toString(), tr("N/A")));
+    const bool hasCustomerRating = j["hasCustomerRating"].toBool(false);
+    if (hasCustomerRating)
+    {
+        m_customerRatingLabel->setText(tr("%1/5").arg(QString::number(j["customerRating"].toDouble(), 'g', 2)));
+    }
+    else
+    {
+        m_customerRatingLabel->setText(tr("Not rated yet"));
+    }
 
     // Select matching stage in combo
     const std::optional<JobStage> currentStage = parseJobStage(currentStageText);
@@ -379,10 +393,9 @@ void JobDetailPage::onJobLoaded(const QJsonObject &j)
     m_totalHoursLabel->setText(QString::number(j["totalHours"].toDouble(), 'f', 1));
     m_totalCostLabel->setText(QString("$%1").arg(j["totalLabourCost"].toDouble(), 0, 'f', 2));
 
-    // Hide complete button if already done
+    // Completed jobs are read-only for mechanics.
     const bool isDone = currentStage.has_value() && *currentStage == JobStage::DONE;
-    m_completeButton->setVisible(!isDone);
-    m_updateStageButton->setVisible(!isDone);
+    setReadOnlyForCompleted(isDone);
 }
 
 void JobDetailPage::onUpdateStageClicked()
@@ -481,4 +494,29 @@ void JobDetailPage::setActionsEnabled(bool enabled)
     m_labourDescInput->setEnabled(enabled);
     m_labourHoursInput->setEnabled(enabled);
     m_labourRateInput->setEnabled(enabled);
+}
+
+void JobDetailPage::setReadOnlyForCompleted(bool readOnly)
+{
+    const bool editable = !readOnly;
+
+    m_stageCombo->setVisible(editable);
+    m_updateStageButton->setVisible(editable);
+    m_completeButton->setVisible(editable);
+    m_noteInput->setVisible(editable);
+    m_addNoteButton->setVisible(editable);
+    m_labourDescInput->setVisible(editable);
+    m_labourHoursInput->setVisible(editable);
+    m_labourRateInput->setVisible(editable);
+    m_addLabourButton->setVisible(editable);
+
+    m_stageCombo->setEnabled(editable);
+    m_updateStageButton->setEnabled(editable);
+    m_completeButton->setEnabled(editable);
+    m_noteInput->setEnabled(editable);
+    m_addNoteButton->setEnabled(editable);
+    m_labourDescInput->setEnabled(editable);
+    m_labourHoursInput->setEnabled(editable);
+    m_labourRateInput->setEnabled(editable);
+    m_addLabourButton->setEnabled(editable);
 }

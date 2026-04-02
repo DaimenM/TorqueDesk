@@ -39,6 +39,7 @@ private slots:
 private:
     void buildUI();
     void setActionsEnabled(bool enabled);
+    void setReadOnlyForCompleted(bool readOnly);
 
     MechanicService      *m_service    = nullptr;
     UserId                m_mechanicId = -1;
@@ -50,6 +51,7 @@ private:
     QLabel *m_stageLabel      = nullptr;
     QLabel *m_progressLabel   = nullptr;
     QLabel *m_startedLabel    = nullptr;
+    QLabel *m_customerRatingLabel = nullptr;
     QLabel *m_errorLabel      = nullptr;
     QLabel *m_statusLabel     = nullptr;
 

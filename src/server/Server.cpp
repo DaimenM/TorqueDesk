@@ -14,9 +14,8 @@
 #include <memory>
 
 Server::Server(net::io_context &io_context, short port)
-    : ratingEngine_(db_, 30)                                              // 30-day half-life
-    , profitabilityEngine_(db_, 80, 0.13)                                 // $80/hr default, 13% tax
-    , customerService_(&db_, ratingEngine_, profitabilityEngine_, validator_)
+    : ratingEngine_(db_)
+    , customerService_(&db_, ratingEngine_, validator_)
     , mechanicService_(db_)
     , authService_(db_)
     , chatService_(&db_)

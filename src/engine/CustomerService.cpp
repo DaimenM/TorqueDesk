@@ -13,8 +13,8 @@
 #include <sodium.h>
 
 CustomerService::CustomerService(DatabaseManager *db, RatingEngine &ratingEngine,
-																 ProfitabilityEngine &profitabilityEngine, CustomerValidator &validator)
-		: db(db), ratingEngine(ratingEngine), profitabilityEngine(profitabilityEngine), validator(validator)
+																			 CustomerValidator &validator)
+		: db(db), ratingEngine(ratingEngine), validator(validator)
 {
 	// ensure db is not null
 	if (!this->db)

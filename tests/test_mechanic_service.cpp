@@ -9,26 +9,19 @@
 #include "../src/engine/DatabaseManager.h"
 #include "../src/engine/MechanicService.h"
 #include "../src/engine/RatingEngine.h"
-#include "../src/engine/ProfitabilityEngine.h"
+#include <algorithm>
 #include <cstdio>
 
 /// @name Minimal stub implementations
 /// @brief Required for linking — the real engine logic is not under test here.
 /// @{
 
-RatingEngine::RatingEngine(DatabaseManager &db, int recencyHalfLifeDays)
-    : db(db), recencyHalfLifeDays(recencyHalfLifeDays) {}
+RatingEngine::RatingEngine(DatabaseManager &db)
+    : db(db) {}
 
 int RatingEngine::compute(MechanicID) { return 0; }
 
 double RatingEngine::getechanicScore(MechanicID) { return 0.0; }
-
-ProfitabilityEngine::ProfitabilityEngine(DatabaseManager &db, int defaiultHourlyRate, double taxRate)
-    : db(db), defaultHourlyRate(defaiultHourlyRate), taxRate(taxRate) {}
-
-void ProfitabilityEngine::seTaxRate(double newTaxRate) { taxRate = newTaxRate; }
-
-void ProfitabilityEngine::setDefaultHourlyRate(int newRate) { defaultHourlyRate = newRate; }
 
 /// @}
 
@@ -479,6 +472,47 @@ TEST_F(MechanicServiceTests, SearchMechanics_BySpecialty)
     }
     EXPECT_TRUE(hasBrakes);
   }
+}
+
+/// @brief Verify that searchMechanics includes rating aggregates for each mechanic.
+TEST_F(MechanicServiceTests, SearchMechanics_IncludesReviewAggregates)
+{
+  DatabaseManager db;
+  MechanicService svc(db);
+
+  auto cid = createTestCustomer(db, "SR_C", "src@test.com");
+  auto mid = createTestMechanicWithProfile(db, svc, "SR_M", "srm@test.com");
+  auto vid = createTestVehicle(db, cid);
+  auto fid = createTestSymptomForm(db, cid, vid);
+
+  auto apptId1 = createConfirmedAppointment(db, cid, mid, vid, fid);
+  auto jobId1 = svc.startJobFromAppointment(mid, apptId1);
+  auto apptId2 = createConfirmedAppointment(db, cid, mid, vid, fid);
+  auto jobId2 = svc.startJobFromAppointment(mid, apptId2);
+
+  ReviewRecord r1;
+  r1.jobId = jobId1;
+  r1.customerId = cid;
+  r1.mechanicId = mid;
+  r1.rating = 4.0;
+  db.createReview(r1);
+
+  ReviewRecord r2;
+  r2.jobId = jobId2;
+  r2.customerId = cid;
+  r2.mechanicId = mid;
+  r2.rating = 2.0;
+  db.createReview(r2);
+
+  MechanicSearchFilter filter;
+  auto results = svc.searchMechanics(filter);
+
+  auto it = std::find_if(results.begin(), results.end(),
+                         [mid](const MechanicDTO &dto)
+                         { return dto.mechanicId == mid; });
+  ASSERT_NE(it, results.end());
+  EXPECT_EQ(it->reviewCount, 2);
+  EXPECT_DOUBLE_EQ(it->averageRating, 3.0);
 }
 
 /// @}

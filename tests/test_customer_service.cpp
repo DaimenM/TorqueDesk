@@ -9,7 +9,6 @@
 #include "../src/engine/DatabaseManager.h"
 #include "../src/engine/CustomerService.h"
 #include "../src/engine/RatingEngine.h"
-#include "../src/engine/ProfitabilityEngine.h"
 #include "../src/engine/DefaultCustomerValidator.h"
 #include <cstdio>
 
@@ -17,19 +16,12 @@
 /// @brief Required for linking — the real engine logic is not under test here.
 /// @{
 
-RatingEngine::RatingEngine(DatabaseManager &db, int recencyHalfLifeDays)
-    : db(db), recencyHalfLifeDays(recencyHalfLifeDays) {}
+RatingEngine::RatingEngine(DatabaseManager &db)
+    : db(db) {}
 
 int RatingEngine::compute(MechanicID) { return 0; }
 
 double RatingEngine::getechanicScore(MechanicID) { return 0.0; }
-
-ProfitabilityEngine::ProfitabilityEngine(DatabaseManager &db, int defaiultHourlyRate, double taxRate)
-    : db(db), defaultHourlyRate(defaiultHourlyRate), taxRate(taxRate) {}
-
-void ProfitabilityEngine::seTaxRate(double newTaxRate) { taxRate = newTaxRate; }
-
-void ProfitabilityEngine::setDefaultHourlyRate(int newRate) { defaultHourlyRate = newRate; }
 
 /// @}
 
@@ -202,10 +194,9 @@ protected:
 TEST_F(CustomerServiceTests, GetCustomerProfile_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto id = createTestCustomer(db, "Alice", "alice@test.com");
   auto dto = svc.getCustomerProfile(id);
@@ -219,10 +210,9 @@ TEST_F(CustomerServiceTests, GetCustomerProfile_HappyPath)
 TEST_F(CustomerServiceTests, GetCustomerProfile_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.getCustomerProfile(0), std::invalid_argument);
   EXPECT_THROW(svc.getCustomerProfile(-1), std::invalid_argument);
@@ -232,10 +222,9 @@ TEST_F(CustomerServiceTests, GetCustomerProfile_InvalidId)
 TEST_F(CustomerServiceTests, GetCustomerProfile_NotFound)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.getCustomerProfile(9999), std::runtime_error);
 }
@@ -244,10 +233,9 @@ TEST_F(CustomerServiceTests, GetCustomerProfile_NotFound)
 TEST_F(CustomerServiceTests, UpdateCustomerProfile_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto id = createTestCustomer(db, "Bob", "bob@test.com");
 
@@ -265,10 +253,9 @@ TEST_F(CustomerServiceTests, UpdateCustomerProfile_HappyPath)
 TEST_F(CustomerServiceTests, UpdateCustomerProfile_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   CustomerProfileUpdate upd;
   upd.fullName = std::string("X");
@@ -279,10 +266,9 @@ TEST_F(CustomerServiceTests, UpdateCustomerProfile_InvalidId)
 TEST_F(CustomerServiceTests, DeleteCustomerProfile_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto id = createTestCustomer(db);
   EXPECT_TRUE(svc.deleteCustomerProfile(id));
@@ -293,10 +279,9 @@ TEST_F(CustomerServiceTests, DeleteCustomerProfile_HappyPath)
 TEST_F(CustomerServiceTests, DeleteCustomerProfile_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.deleteCustomerProfile(0), std::invalid_argument);
 }
@@ -305,10 +290,9 @@ TEST_F(CustomerServiceTests, DeleteCustomerProfile_InvalidId)
 TEST_F(CustomerServiceTests, UpdateCustomerPasswordHash_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto id = createTestCustomer(db);
   EXPECT_TRUE(svc.updateCustomerPasswordHash(id, "newhash123"));
@@ -318,10 +302,9 @@ TEST_F(CustomerServiceTests, UpdateCustomerPasswordHash_HappyPath)
 TEST_F(CustomerServiceTests, UpdateCustomerPasswordHash_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.updateCustomerPasswordHash(0, "h"), std::invalid_argument);
 }
@@ -337,10 +320,9 @@ TEST_F(CustomerServiceTests, UpdateCustomerPasswordHash_InvalidId)
 TEST_F(CustomerServiceTests, AddVehicle_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   VehicleCreate vc;
@@ -358,10 +340,9 @@ TEST_F(CustomerServiceTests, AddVehicle_HappyPath)
 TEST_F(CustomerServiceTests, AddVehicle_ValidationFail)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   VehicleCreate vc;
@@ -375,10 +356,9 @@ TEST_F(CustomerServiceTests, AddVehicle_ValidationFail)
 TEST_F(CustomerServiceTests, AddVehicle_InvalidCustomerId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   VehicleCreate vc;
   vc.vin = "VIN";
@@ -391,10 +371,9 @@ TEST_F(CustomerServiceTests, AddVehicle_InvalidCustomerId)
 TEST_F(CustomerServiceTests, GetVehicle_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto vid = createTestVehicle(svc, cid);
@@ -412,10 +391,9 @@ TEST_F(CustomerServiceTests, GetVehicle_HappyPath)
 TEST_F(CustomerServiceTests, GetVehicle_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.getVehicle(0), std::invalid_argument);
 }
@@ -424,10 +402,9 @@ TEST_F(CustomerServiceTests, GetVehicle_InvalidId)
 TEST_F(CustomerServiceTests, GetVehicle_NotFound)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.getVehicle(9999), std::runtime_error);
 }
@@ -436,10 +413,9 @@ TEST_F(CustomerServiceTests, GetVehicle_NotFound)
 TEST_F(CustomerServiceTests, ListVehicles_Multiple)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   createTestVehicle(svc, cid);
@@ -460,10 +436,9 @@ TEST_F(CustomerServiceTests, ListVehicles_Multiple)
 TEST_F(CustomerServiceTests, ListVehicles_Empty)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto list = svc.listVehicles(cid);
@@ -474,10 +449,9 @@ TEST_F(CustomerServiceTests, ListVehicles_Empty)
 TEST_F(CustomerServiceTests, ListVehicles_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.listVehicles(0), std::invalid_argument);
 }
@@ -486,10 +460,9 @@ TEST_F(CustomerServiceTests, ListVehicles_InvalidId)
 TEST_F(CustomerServiceTests, UpdateVehicle_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto vid = createTestVehicle(svc, cid);
@@ -512,10 +485,9 @@ TEST_F(CustomerServiceTests, UpdateVehicle_HappyPath)
 TEST_F(CustomerServiceTests, UpdateVehicle_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   VehicleUpdate upd;
   upd.make = std::string("X");
@@ -526,10 +498,9 @@ TEST_F(CustomerServiceTests, UpdateVehicle_InvalidId)
 TEST_F(CustomerServiceTests, RemoveVehicle_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto vid = createTestVehicle(svc, cid);
@@ -542,10 +513,9 @@ TEST_F(CustomerServiceTests, RemoveVehicle_HappyPath)
 TEST_F(CustomerServiceTests, RemoveVehicle_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_FALSE(svc.removeVehicle(0));
 }
@@ -561,10 +531,9 @@ TEST_F(CustomerServiceTests, RemoveVehicle_InvalidId)
 TEST_F(CustomerServiceTests, CreateSymptomForm_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto vid = createTestVehicle(svc, cid);
@@ -576,10 +545,9 @@ TEST_F(CustomerServiceTests, CreateSymptomForm_HappyPath)
 TEST_F(CustomerServiceTests, CreateSymptomForm_InvalidCustomerId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   SymptomFormCreate f;
   f.customerId = 0;
@@ -593,10 +561,9 @@ TEST_F(CustomerServiceTests, CreateSymptomForm_InvalidCustomerId)
 TEST_F(CustomerServiceTests, CreateSymptomForm_InvalidVehicleId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   SymptomFormCreate f;
   f.customerId = 1;
@@ -610,10 +577,9 @@ TEST_F(CustomerServiceTests, CreateSymptomForm_InvalidVehicleId)
 TEST_F(CustomerServiceTests, GetSymptomForm_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto vid = createTestVehicle(svc, cid);
@@ -631,10 +597,9 @@ TEST_F(CustomerServiceTests, GetSymptomForm_HappyPath)
 TEST_F(CustomerServiceTests, GetSymptomForm_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.getSymptomForm(0), std::invalid_argument);
 }
@@ -643,10 +608,9 @@ TEST_F(CustomerServiceTests, GetSymptomForm_InvalidId)
 TEST_F(CustomerServiceTests, ListSymptomForms_Multiple)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto vid = createTestVehicle(svc, cid);
@@ -667,10 +631,9 @@ TEST_F(CustomerServiceTests, ListSymptomForms_Multiple)
 TEST_F(CustomerServiceTests, ListSymptomForms_Empty)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto list = svc.listSymptomForms(cid);
@@ -681,10 +644,9 @@ TEST_F(CustomerServiceTests, ListSymptomForms_Empty)
 TEST_F(CustomerServiceTests, ListSymptomForms_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.listSymptomForms(0), std::invalid_argument);
 }
@@ -693,10 +655,9 @@ TEST_F(CustomerServiceTests, ListSymptomForms_InvalidId)
 TEST_F(CustomerServiceTests, UpdateSymptomForm_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto vid = createTestVehicle(svc, cid);
@@ -716,10 +677,9 @@ TEST_F(CustomerServiceTests, UpdateSymptomForm_HappyPath)
 TEST_F(CustomerServiceTests, UpdateSymptomForm_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   SymptomFormUpdate upd;
   upd.description = std::string("X");
@@ -730,10 +690,9 @@ TEST_F(CustomerServiceTests, UpdateSymptomForm_InvalidId)
 TEST_F(CustomerServiceTests, DeleteSymptomForm_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto vid = createTestVehicle(svc, cid);
@@ -749,10 +708,9 @@ TEST_F(CustomerServiceTests, DeleteSymptomForm_HappyPath)
 TEST_F(CustomerServiceTests, DeleteSymptomForm_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.deleteSymptomForm(0), std::invalid_argument);
 }
@@ -766,10 +724,9 @@ TEST_F(CustomerServiceTests, DeleteSymptomForm_InvalidId)
 TEST_F(CustomerServiceTests, RequestAppointment_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto mid = createTestMechanic(db);
@@ -792,10 +749,9 @@ TEST_F(CustomerServiceTests, RequestAppointment_HappyPath)
 TEST_F(CustomerServiceTests, GetAppointment_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "Cust", "c@t.com");
   auto mid = createTestMechanic(db, "Mech", "m@t.com");
@@ -823,10 +779,9 @@ TEST_F(CustomerServiceTests, GetAppointment_HappyPath)
 TEST_F(CustomerServiceTests, GetAppointment_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.getAppointment(0), std::invalid_argument);
 }
@@ -835,10 +790,9 @@ TEST_F(CustomerServiceTests, GetAppointment_InvalidId)
 TEST_F(CustomerServiceTests, GetAppointment_NotFound)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.getAppointment(9999), std::runtime_error);
 }
@@ -847,10 +801,9 @@ TEST_F(CustomerServiceTests, GetAppointment_NotFound)
 TEST_F(CustomerServiceTests, ListAppointments_Multiple)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "C", "c@t.com");
   auto mid = createTestMechanic(db, "M", "m@t.com");
@@ -883,10 +836,9 @@ TEST_F(CustomerServiceTests, ListAppointments_Multiple)
 TEST_F(CustomerServiceTests, ListAppointments_Empty)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto list = svc.listAppointments(cid);
@@ -897,10 +849,9 @@ TEST_F(CustomerServiceTests, ListAppointments_Empty)
 TEST_F(CustomerServiceTests, UpdateAppointmentStatus_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "C2", "c2@t.com");
   auto mid = createTestMechanic(db, "M2", "m2@t.com");
@@ -926,10 +877,9 @@ TEST_F(CustomerServiceTests, UpdateAppointmentStatus_HappyPath)
 TEST_F(CustomerServiceTests, UpdateAppointmentStatus_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.updateAppointmentStatus(0, AppointmentStatus::CONFIRMED),
                std::invalid_argument);
@@ -939,10 +889,9 @@ TEST_F(CustomerServiceTests, UpdateAppointmentStatus_InvalidId)
 TEST_F(CustomerServiceTests, ApplyAppointmentTransition_MechanicProposesReschedule)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "TC", "tc@test.com");
   auto mid = createTestMechanic(db, "TM", "tm@test.com");
@@ -976,10 +925,9 @@ TEST_F(CustomerServiceTests, ApplyAppointmentTransition_MechanicProposesReschedu
 TEST_F(CustomerServiceTests, ApplyAppointmentTransition_MechanicProposesRescheduleFromRequested)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "TR", "tr@test.com");
   auto mid = createTestMechanic(db, "MR", "mr@test.com");
@@ -1010,10 +958,9 @@ TEST_F(CustomerServiceTests, ApplyAppointmentTransition_MechanicProposesReschedu
 TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerAcceptsReschedule)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "AC", "ac@test.com");
   auto mid = createTestMechanic(db, "AM", "am@test.com");
@@ -1048,10 +995,9 @@ TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerAcceptsReschedul
 TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerCounterProposesReschedule)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "CC", "cc@test.com");
   auto mid = createTestMechanic(db, "CM", "cm@test.com");
@@ -1089,10 +1035,9 @@ TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerCounterProposesR
 TEST_F(CustomerServiceTests, ApplyAppointmentTransition_MechanicAcceptsCustomerCounterProposal)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "MC", "mc@test.com");
   auto mid = createTestMechanic(db, "MM", "mm@test.com");
@@ -1132,10 +1077,9 @@ TEST_F(CustomerServiceTests, ApplyAppointmentTransition_MechanicAcceptsCustomerC
 TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerAcceptIllegalState)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "IC", "ic@test.com");
   auto mid = createTestMechanic(db, "IM", "im@test.com");
@@ -1161,10 +1105,9 @@ TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerAcceptIllegalSta
 TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerForbiddenOnOthersAppointment)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "OC", "oc@test.com");
   auto otherCid = createTestCustomer(db, "OtherC", "otherc@test.com");
@@ -1205,10 +1148,9 @@ TEST_F(CustomerServiceTests, ApplyAppointmentTransition_CustomerForbiddenOnOther
 TEST_F(CustomerServiceTests, ListJobs_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "JC", "jc@test.com");
   auto mid = createTestMechanic(db, "JM", "jm@test.com");
@@ -1228,10 +1170,9 @@ TEST_F(CustomerServiceTests, ListJobs_HappyPath)
 TEST_F(CustomerServiceTests, ListJobs_Empty)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "JCE", "jce@test.com");
   auto jobs = svc.listJobs(cid);
@@ -1242,10 +1183,9 @@ TEST_F(CustomerServiceTests, ListJobs_Empty)
 TEST_F(CustomerServiceTests, ListJobs_FilteredByCustomer)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid1 = createTestCustomer(db, "J1", "j1@test.com");
   auto cid2 = createTestCustomer(db, "J2", "j2@test.com");
@@ -1289,10 +1229,9 @@ TEST_F(CustomerServiceTests, ListJobs_FilteredByCustomer)
 TEST_F(CustomerServiceTests, SubmitReview_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "RC", "rc@t.com");
   auto mid = createTestMechanic(db, "RM", "rm@t.com");
@@ -1314,10 +1253,9 @@ TEST_F(CustomerServiceTests, SubmitReview_HappyPath)
 TEST_F(CustomerServiceTests, ListMyReviews_HappyPath)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "LR", "lr@t.com");
   auto mid = createTestMechanic(db, "LM", "lm@t.com");
@@ -1342,10 +1280,9 @@ TEST_F(CustomerServiceTests, ListMyReviews_HappyPath)
 TEST_F(CustomerServiceTests, ListMyReviews_Empty)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db);
   auto list = svc.listMyReviews(cid);
@@ -1356,10 +1293,9 @@ TEST_F(CustomerServiceTests, ListMyReviews_Empty)
 TEST_F(CustomerServiceTests, ListMyReviews_InvalidId)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   EXPECT_THROW(svc.listMyReviews(0), std::invalid_argument);
 }
@@ -1368,10 +1304,9 @@ TEST_F(CustomerServiceTests, ListMyReviews_InvalidId)
 TEST_F(CustomerServiceTests, SubmitReview_RejectsIncompleteJob)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "DR", "dr@t.com");
   auto mid = createTestMechanic(db, "DM", "dm@t.com");
@@ -1391,10 +1326,9 @@ TEST_F(CustomerServiceTests, SubmitReview_RejectsIncompleteJob)
 TEST_F(CustomerServiceTests, SubmitReview_RejectsDuplicateForSameJob)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "DR", "dr@t.com");
   auto mid = createTestMechanic(db, "DM", "dm@t.com");
@@ -1417,10 +1351,9 @@ TEST_F(CustomerServiceTests, SubmitReview_RejectsDuplicateForSameJob)
 TEST_F(CustomerServiceTests, SubmitReview_RejectsWrongCustomer)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   TestCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto ownerId = createTestCustomer(db, "Owner", "owner@test.com");
   auto otherCustomerId = createTestCustomer(db, "Other", "other@test.com");
@@ -1442,10 +1375,9 @@ TEST_F(CustomerServiceTests, SubmitReview_RejectsWrongCustomer)
 TEST_F(CustomerServiceTests, SubmitReview_RejectsNonIntegerRating)
 {
   DatabaseManager db;
-  RatingEngine r(db, 30);
-  ProfitabilityEngine p(db, 100, 0.13);
+  RatingEngine r(db);
   DefaultCustomerValidator v;
-  CustomerService svc(&db, r, p, v);
+  CustomerService svc(&db, r, v);
 
   auto cid = createTestCustomer(db, "HV", "hv@t.com");
   auto mid = createTestMechanic(db, "HM", "hm@t.com");

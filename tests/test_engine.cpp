@@ -6,7 +6,6 @@
 #include "../src/engine/DatabaseManager.h"
 #include "../src/engine/CustomerService.h"
 #include "../src/engine/RatingEngine.h"
-#include "../src/engine/ProfitabilityEngine.h"
 #include "../src/engine/AuthService.h"
 #include <SQLiteCpp/SQLiteCpp.h>
 #include <cstdio> // For removing the file
@@ -15,8 +14,8 @@
 #include "DatabaseManager.h"
 
 // ---- Minimal implementations for tests ----
-RatingEngine::RatingEngine(DatabaseManager& db, int recencyHalfLifeDays)
-    : db(db), recencyHalfLifeDays(recencyHalfLifeDays)
+RatingEngine::RatingEngine(DatabaseManager& db)
+    : db(db)
 {
 }
 
@@ -28,21 +27,6 @@ int RatingEngine::compute(MechanicID)
 double RatingEngine::getechanicScore(MechanicID)
 {
     return 0.0;
-}
-
-ProfitabilityEngine::ProfitabilityEngine(DatabaseManager& db, int defaiultHourlyRate, double taxRate)
-    : db(db), defaultHourlyRate(defaiultHourlyRate), taxRate(taxRate)
-{
-}
-
-void ProfitabilityEngine::seTaxRate(double newTaxRate)
-{
-    taxRate = newTaxRate;
-}
-
-void ProfitabilityEngine::setDefaultHourlyRate(int newRate)
-{
-    defaultHourlyRate = newRate;
 }
 
 class TestCustomerValidator : public CustomerValidator {
@@ -114,10 +98,9 @@ TEST_F(DatabaseTests, CustomerServiceAddAndListVehicles) {
 
     auto customerId = db.createUser(user);
 
-    RatingEngine rating(db, 30);
-    ProfitabilityEngine profitability(db, 100, 0.13);
+    RatingEngine rating(db);
     TestCustomerValidator validator;
-    CustomerService service(&db, rating, profitability, validator);
+    CustomerService service(&db, rating, validator);
 
     VehicleCreate vehicle;
     vehicle.vin = "VIN123";
@@ -148,10 +131,9 @@ TEST_F(DatabaseTests, CustomerServiceUpdateVehicle) {
 
     auto customerId = db.createUser(user);
 
-    RatingEngine rating(db, 30);
-    ProfitabilityEngine profitability(db, 100, 0.13);
+    RatingEngine rating(db);
     TestCustomerValidator validator;
-    CustomerService service(&db, rating, profitability, validator);
+    CustomerService service(&db, rating, validator);
 
     VehicleCreate vehicle;
     vehicle.vin = "VIN456";
@@ -190,10 +172,9 @@ TEST_F(DatabaseTests, CustomerServiceRemoveVehicle) {
 
     auto customerId = db.createUser(user);
 
-    RatingEngine rating(db, 30);
-    ProfitabilityEngine profitability(db, 100, 0.13);
+    RatingEngine rating(db);
     TestCustomerValidator validator;
-    CustomerService service(&db, rating, profitability, validator);
+    CustomerService service(&db, rating, validator);
 
     VehicleCreate vehicle;
     vehicle.vin = "VIN789";
@@ -229,10 +210,9 @@ TEST_F(DatabaseTests, CustomerServiceViewMechanicProfile) {
     update.specialties = std::vector<std::string>{"BRAKES", "ENGINE"};
     EXPECT_TRUE(db.updateMechanicProfile(mechanicUserId, update));
 
-    RatingEngine rating(db, 30);
-    ProfitabilityEngine profitability(db, 100, 0.13);
+    RatingEngine rating(db);
     TestCustomerValidator validator;
-    CustomerService service(&db, rating, profitability, validator);
+    CustomerService service(&db, rating, validator);
 
     auto profile = service.viewMechanicProfile(mechanicUserId);
     EXPECT_EQ(profile.mechanicId, mechanicUserId);
@@ -275,10 +255,9 @@ TEST_F(DatabaseTests, CustomerServiceFindMatchingMechanics) {
     vc.year = 2020;
     vc.mileage = 30000;
 
-    RatingEngine rating(db, 30);
-    ProfitabilityEngine profitability(db, 100, 0.13);
+    RatingEngine rating(db);
     TestCustomerValidator validator;
-    CustomerService service(&db, rating, profitability, validator);
+    CustomerService service(&db, rating, validator);
 
     auto vehicleId = service.addVehicle(customerId, vc);
 
@@ -354,10 +333,9 @@ TEST_F(DatabaseTests, CustomerServiceGetJobStatus) {
     auto appointmentId = db.createAppointment(req);
     ASSERT_GT(appointmentId, 0);
 
-    RatingEngine rating(db, 30);
-    ProfitabilityEngine profitability(db, 100, 0.13);
+    RatingEngine rating(db);
     TestCustomerValidator validator;
-    CustomerService service(&db, rating, profitability, validator);
+    CustomerService service(&db, rating, validator);
 
     auto jobId = db.createJobFromAppointment(appointmentId);
     ASSERT_GT(jobId, 0);
@@ -550,10 +528,9 @@ TEST_F(DatabaseTests, JobNotesViaGetJobStatus) {
     db.addJobNote(jobId, "completion", "O2 sensor replaced, engine light cleared");
 
     // Now check from customer perspective
-    RatingEngine rating(db, 30);
-    ProfitabilityEngine profitability(db, 100, 0.13);
+    RatingEngine rating(db);
     TestCustomerValidator validator;
-    CustomerService service(&db, rating, profitability, validator);
+    CustomerService service(&db, rating, validator);
 
     auto status = service.getJobStatus(jobId);
     EXPECT_EQ(status.currentStage, JobStage::DONE);
