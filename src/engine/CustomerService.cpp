@@ -238,6 +238,86 @@ MechanicDTO CustomerService::viewMechanicProfile(MechanicId mechanicId)
 	return dto;
 }
 
+bool CustomerService::addFavoriteMechanic(UserId customerId, MechanicId mechanicId)
+{
+	if (customerId <= 0)
+	{
+		throw std::invalid_argument("addFavoriteMechanic: invalid customerId");
+	}
+	if (mechanicId <= 0)
+	{
+		throw std::invalid_argument("addFavoriteMechanic: invalid mechanicId");
+	}
+
+	auto customer = db->getUserRecordById(customerId);
+	if (!customer.has_value())
+	{
+		throw std::invalid_argument("addFavoriteMechanic: customer not found");
+	}
+	if (customer->role != UserRole::CUSTOMER)
+	{
+		throw std::invalid_argument("addFavoriteMechanic: user is not a customer");
+	}
+
+	auto mechanic = db->getMechanicByUserId(mechanicId);
+	if (!mechanic.has_value())
+	{
+		throw std::invalid_argument("addFavoriteMechanic: mechanic not found");
+	}
+
+	return db->addFavoriteMechanic(customerId, mechanicId);
+}
+
+bool CustomerService::removeFavoriteMechanic(UserId customerId, MechanicId mechanicId)
+{
+	if (customerId <= 0)
+	{
+		throw std::invalid_argument("removeFavoriteMechanic: invalid customerId");
+	}
+	if (mechanicId <= 0)
+	{
+		throw std::invalid_argument("removeFavoriteMechanic: invalid mechanicId");
+	}
+
+	auto customer = db->getUserRecordById(customerId);
+	if (!customer.has_value())
+	{
+		throw std::invalid_argument("removeFavoriteMechanic: customer not found");
+	}
+	if (customer->role != UserRole::CUSTOMER)
+	{
+		throw std::invalid_argument("removeFavoriteMechanic: user is not a customer");
+	}
+
+	auto mechanic = db->getMechanicByUserId(mechanicId);
+	if (!mechanic.has_value())
+	{
+		throw std::invalid_argument("removeFavoriteMechanic: mechanic not found");
+	}
+
+	return db->removeFavoriteMechanic(customerId, mechanicId);
+}
+
+std::vector<MechanicId> CustomerService::listFavoriteMechanics(UserId customerId)
+{
+	if (customerId <= 0)
+	{
+		throw std::invalid_argument("listFavoriteMechanics: invalid customerId");
+	}
+
+	auto customer = db->getUserRecordById(customerId);
+	if (!customer.has_value())
+	{
+		throw std::invalid_argument("listFavoriteMechanics: customer not found");
+	}
+	if (customer->role != UserRole::CUSTOMER)
+	{
+		throw std::invalid_argument("listFavoriteMechanics: user is not a customer");
+	}
+
+	return db->listFavoriteMechanics(customerId);
+}
+
 JobDTO CustomerService::getJobStatus(JobId jobId)
 {
 	// validate job exists and belongs to this customer

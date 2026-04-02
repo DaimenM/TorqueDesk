@@ -120,6 +120,20 @@ static void ensureMechanicAvailabilitySchema(SQLite::Database &db)
     db.exec("CREATE INDEX IF NOT EXISTS idx_mech_avail_mechanic_start_end ON mechanic_availability(mechanicId, start, end)");
 }
 
+static void ensureFavoriteMechanicsSchema(SQLite::Database &db)
+{
+    db.exec(
+        "CREATE TABLE IF NOT EXISTS favorite_mechanics ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "customerId INTEGER NOT NULL, "
+        "mechanicId INTEGER NOT NULL, "
+        "createdAt TEXT NOT NULL DEFAULT (datetime('now')), "
+        "FOREIGN KEY(customerId) REFERENCES customers(id) ON DELETE CASCADE ON UPDATE CASCADE, "
+        "FOREIGN KEY(mechanicId) REFERENCES mechanics(userId) ON DELETE CASCADE ON UPDATE CASCADE, "
+        "UNIQUE(customerId, mechanicId))");
+    db.exec("CREATE INDEX IF NOT EXISTS idx_favorite_mechanics_customer ON favorite_mechanics(customerId)");
+}
+
 static void ensureJobsSchema(SQLite::Database &db)
 {
     db.exec(
@@ -252,6 +266,7 @@ static void ensureAllSchemas(SQLite::Database &db)
     ensureVehiclesSchema(db);
     ensureSymptomFormsSchema(db);
     ensureMechanicsSchema(db);
+    ensureFavoriteMechanicsSchema(db);
     ensureMechanicAvailabilitySchema(db);
     ensureAppointmentsSchema(db);
     ensureJobsSchema(db);
@@ -1373,6 +1388,108 @@ bool DatabaseManager::updateMechanicProfile(MechanicId mechanicId, const Mechani
     }
 }
 
+bool DatabaseManager::addFavoriteMechanic(UserId customerId, MechanicId mechanicId)
+{
+    if (customerId <= 0 || mechanicId <= 0)
+        return false;
+
+    try
+    {
+        ensureFavoriteMechanicsSchema(db);
+
+        SQLite::Statement stmt(
+            db,
+            "INSERT OR IGNORE INTO favorite_mechanics (customerId, mechanicId, createdAt) "
+            "VALUES (?, ?, datetime('now'))");
+
+        stmt.bind(1, static_cast<int64_t>(customerId));
+        stmt.bind(2, static_cast<int64_t>(mechanicId));
+        stmt.exec();
+
+        // INSERT OR IGNORE makes this idempotent; ignored duplicate rows are still success.
+        return true;
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("addFavoriteMechanic failed: ") + e.what());
+    }
+}
+
+bool DatabaseManager::removeFavoriteMechanic(UserId customerId, MechanicId mechanicId)
+{
+    if (customerId <= 0 || mechanicId <= 0)
+        return false;
+
+    try
+    {
+        ensureFavoriteMechanicsSchema(db);
+
+        SQLite::Statement stmt(
+            db,
+            "DELETE FROM favorite_mechanics WHERE customerId = ? AND mechanicId = ?");
+        stmt.bind(1, static_cast<int64_t>(customerId));
+        stmt.bind(2, static_cast<int64_t>(mechanicId));
+        stmt.exec();
+
+        // Deleting a missing favorite is treated as success for idempotent toggles.
+        return true;
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("removeFavoriteMechanic failed: ") + e.what());
+    }
+}
+
+std::vector<MechanicId> DatabaseManager::listFavoriteMechanics(UserId customerId)
+{
+    std::vector<MechanicId> results;
+    if (customerId <= 0)
+        return results;
+
+    try
+    {
+        ensureFavoriteMechanicsSchema(db);
+
+        SQLite::Statement stmt(
+            db,
+            "SELECT mechanicId FROM favorite_mechanics WHERE customerId = ? ORDER BY createdAt DESC, id DESC");
+        stmt.bind(1, static_cast<int64_t>(customerId));
+
+        while (stmt.executeStep())
+        {
+            results.push_back(static_cast<MechanicId>(stmt.getColumn(0).getInt64()));
+        }
+
+        return results;
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("listFavoriteMechanics failed: ") + e.what());
+    }
+}
+
+bool DatabaseManager::isFavoriteMechanic(UserId customerId, MechanicId mechanicId)
+{
+    if (customerId <= 0 || mechanicId <= 0)
+        return false;
+
+    try
+    {
+        ensureFavoriteMechanicsSchema(db);
+
+        SQLite::Statement stmt(
+            db,
+            "SELECT 1 FROM favorite_mechanics WHERE customerId = ? AND mechanicId = ? LIMIT 1");
+        stmt.bind(1, static_cast<int64_t>(customerId));
+        stmt.bind(2, static_cast<int64_t>(mechanicId));
+        return stmt.executeStep();
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("isFavoriteMechanic failed: ") + e.what());
+    }
+}
+
 // transaction operations
 
 void DatabaseManager::beginTransaction()
@@ -1808,6 +1925,7 @@ void DatabaseManager::resetDatabase()
     {
         // disable fk checks while dropping related tables
         db.exec("PRAGMA foreign_keys = OFF");
+        db.exec("DROP TABLE IF EXISTS favorite_mechanics");
         db.exec("DROP TABLE IF EXISTS reviews");
         db.exec("DROP TABLE IF EXISTS job_notes");
         db.exec("DROP TABLE IF EXISTS jobs");

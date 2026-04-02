@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QWidget>
+#include <set>
+
 #include "torquedesk/DTO.h"
 #include "torquedesk/Types.h"
 
@@ -29,8 +31,11 @@ signals:
 private slots:
     void onSearch();
     void onMechanicClicked(int row);
+    void onToggleFavorite();
 
 private:
+    void displayResults();
+
     CustomerService *service_;
     UserId userId_ = -1;
     SymptomFormId formId_ = -1;
@@ -42,8 +47,12 @@ private:
     QPushButton    *searchBtn_     = nullptr;
     QListWidget    *mechanicList_  = nullptr;
     QPushButton    *selectBtn_     = nullptr;
+    QPushButton    *favBtn_        = nullptr;
     QPushButton    *backBtn_       = nullptr;
     QLabel         *errorLabel_    = nullptr;
 
+    bool favoritesReady_ = false;
+    bool mechanicsReady_ = false;
+    std::set<MechanicId> favoriteIds_;
     std::vector<MechanicDTO> results_;
 };

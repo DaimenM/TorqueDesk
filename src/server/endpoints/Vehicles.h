@@ -100,9 +100,6 @@ private:
    * type and error message content, producing separate flags for bad-request,
    * forbidden, not-found, and generic-error conditions.
    *
-   * @note The VehicleUpdate DTO deserialization is not wrapped in a try-catch.
-   *       A wrong-typed JSON field will propagate as a 500 rather than a 400.
-   *
    * @param id              The vehicle ID parsed from the URL path.
    * @param req             The HTTP request whose body contains the VehicleUpdate JSON payload.
    * @param ver             HTTP version of the request.
@@ -129,11 +126,6 @@ private:
    * check that its ownerId matches the requester, then calls removeVehicle if the
    * check passes. Both calls occur on the thread pool in the same lambda invocation.
    *
-   * @note The ownership check and the delete are two separate database operations
-   *       with no transaction between them. In principle a race condition exists
-   *       (another request could transfer ownership between the check and the
-   *       delete), though SQLite's single-writer model makes this unlikely in
-   *       practice.
    *
    * @param id              The vehicle ID parsed from the URL path.
    * @param ver             HTTP version of the request.
@@ -158,8 +150,6 @@ private:
    * CustomerService::createSymptomForm on the thread pool. Returns the new form's
    * ID on success.
    *
-   * @note No authentication is required for this route. Any caller who knows a
-   *       vehicle ID can attach a symptom form to it. This is a known limitation.
    *
    * @param vehicleId The vehicle ID parsed from the URL path; the form is linked to this vehicle.
    * @param req       The HTTP request whose body contains the SymptomFormCreate JSON payload.

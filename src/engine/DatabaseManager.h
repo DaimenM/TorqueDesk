@@ -181,6 +181,28 @@ public:
     /// @return True if update or insert succeeds.
     bool updateMechanicProfile(MechanicId mechanicId, const MechanicUpdate &updates);
 
+    // -- Favorite Mechanics --
+
+    /// @brief Mark a mechanic as a favorite for a customer.
+    /// @param customerId Customer user id.
+    /// @param mechanicId Mechanic user id.
+    /// @return True if insert succeeds or already exists.
+    bool addFavoriteMechanic(UserId customerId, MechanicId mechanicId);
+    /// @brief Remove a mechanic from a customer's favorites.
+    /// @param customerId Customer user id.
+    /// @param mechanicId Mechanic user id.
+    /// @return True if delete succeeds.
+    bool removeFavoriteMechanic(UserId customerId, MechanicId mechanicId);
+    /// @brief List all favorited mechanic IDs for a customer.
+    /// @param customerId Customer user id.
+    /// @return Mechanic id list.
+    std::vector<MechanicId> listFavoriteMechanics(UserId customerId);
+    /// @brief Check whether a mechanic is favorited by a customer.
+    /// @param customerId Customer user id.
+    /// @param mechanicId Mechanic user id.
+    /// @return True if the favorite exists.
+    bool isFavoriteMechanic(UserId customerId, MechanicId mechanicId);
+
     // -- Appointments --
 
     /// @brief Create a new appointment record.

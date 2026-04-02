@@ -32,6 +32,9 @@ public:
     // ---- Mechanic Discovery ----
 
     void searchMechanics(const QString &specialty = {});
+    void loadFavorites(UserId userId);
+    void addFavorite(UserId userId, MechanicId mechanicId);
+    void removeFavorite(UserId userId, MechanicId mechanicId);
 
     // ---- Appointments (customer side) ----
 
@@ -54,6 +57,9 @@ signals:
 
     // Mechanic Discovery
     void mechanicsLoaded(const QJsonArray &mechanics);
+    void favoritesLoaded(const QJsonArray &favorites);
+    void favoriteAdded(MechanicId mechanicId);
+    void favoriteRemoved(MechanicId mechanicId);
 
     // Appointments
     void appointmentsLoaded(const QJsonArray &appointments);
@@ -76,6 +82,9 @@ private slots:
     void onDeleteSymptomFormReply();
 
     void onSearchMechanicsReply();
+    void onLoadFavoritesReply();
+    void onAddFavoriteReply();
+    void onRemoveFavoriteReply();
 
     void onLoadAppointmentsReply();
     void onBookAppointmentReply();
@@ -84,4 +93,5 @@ private slots:
 private:
     TorqueNetworkManager *m_network;
     QString m_pendingAppointmentStatus;
+    MechanicId m_pendingFavoriteMechanicId{-1};
 };

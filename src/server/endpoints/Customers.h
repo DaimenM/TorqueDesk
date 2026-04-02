@@ -41,6 +41,9 @@ public:
    *   - /users/{id}/appointments GET  → getAppointmentsForUser
    *   - /users/{id}/jobs        GET   → getJobsForUser
    *   - /users/{id}/reviews     GET   → getReviewsByUser
+  *   - /users/{id}/favorites   GET   → getFavoriteMechanics
+  *   - /users/{id}/favorites/{mechanicId} POST   → addFavoriteMechanic
+  *   - /users/{id}/favorites/{mechanicId} DELETE → removeFavoriteMechanic
    * All /users/{id} routes require a valid JWT whose userId matches the path ID.
    *
    * @param req        The full incoming HTTP request.
@@ -323,4 +326,18 @@ private:
   net::awaitable<http::response<http::string_body>>
   getReviewsByUser(UserId userId, unsigned ver, bool ka,
                    ServiceContext &ctx, net::thread_pool &pool);
+
+  net::awaitable<http::response<http::string_body>>
+  getFavoriteMechanics(UserId userId, unsigned ver, bool ka,
+                       ServiceContext &ctx, net::thread_pool &pool);
+
+  net::awaitable<http::response<http::string_body>>
+  addFavoriteMechanic(UserId userId, MechanicId mechanicId,
+                      unsigned ver, bool ka,
+                      ServiceContext &ctx, net::thread_pool &pool);
+
+  net::awaitable<http::response<http::string_body>>
+  removeFavoriteMechanic(UserId userId, MechanicId mechanicId,
+                         unsigned ver, bool ka,
+                         ServiceContext &ctx, net::thread_pool &pool);
 };

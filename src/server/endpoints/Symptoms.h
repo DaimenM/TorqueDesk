@@ -16,10 +16,6 @@
  * only on existing forms identified by ID — creation of new forms is handled
  * through the /users/{id}/symptoms route in CustomersHandler.
  *
- * @note No authentication or ownership check is currently performed on any
- *       route in this handler. Any caller with knowledge of a symptom form ID
- *       can read, modify, or delete it. This is a known limitation.
- *
  * Blocking database calls are offloaded to a Boost.Asio thread pool so the
  * coroutine I/O thread is never stalled.
  */
@@ -37,10 +33,6 @@ public:
    *
    * Returns 400 Bad Request if the form ID cannot be parsed as a non-negative
    * integer, and 405 Method Not Allowed for unrecognised verbs.
-   *
-   * @note This handler assumes path_parts has at least two elements and accesses
-   *       path_parts[1] without a bounds check. It relies on the registration in
-   *       HttpSession ensuring all dispatched paths include an ID segment.
    *
    * @param req        The full incoming HTTP request.
    * @param path_parts URL path segments after the handler prefix
@@ -84,15 +76,6 @@ private:
    * Parses the request body as a SymptomFormUpdate and calls
    * CustomerService::updateSymptomForm on the thread pool. Returns 404 if
    * the engine reports that no rows were affected (form does not exist).
-   *
-   * @note The request body is deserialized directly without a try-catch on the
-   *       SymptomFormUpdate conversion. A field type mismatch in the JSON will
-   *       propagate as a 500 rather than a 400 — this deviates from the
-   *       two-phase parse pattern used in other handlers.
-   *
-   * @note The current DTO type is SymptomFormUpdate. A TODO exists in the
-   *       implementation to migrate to SymptomFormUpdateDTO once the engine's
-   *       CustomerService is updated to support it.
    *
    * @param formId The symptom form ID parsed from the URL path.
    * @param req    The HTTP request whose body contains the SymptomFormUpdate JSON payload.

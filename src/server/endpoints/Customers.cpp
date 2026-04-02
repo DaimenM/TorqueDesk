@@ -5,6 +5,7 @@
  */
 #include "Customers.h"
 #include "../JwtManager.h"
+#include <stdexcept>
 
 using json = nlohmann::json;
 
@@ -150,6 +151,35 @@ CustomersHandler::handle(const http::request<http::string_body> &req,
             co_return http_utils::make_error(http::status::method_not_allowed,
                                              "Method not allowed", ver, ka);
         co_return co_await getReviewsByUser(userId, ver, ka, ctx, pool);
+    }
+
+    // ── GET /users/{id}/favorites ────────────────────────────────────
+    if (path_parts.size() == 3 && path_parts[2] == "favorites")
+    {
+        if (req.method() != http::verb::get)
+            co_return http_utils::make_error(http::status::method_not_allowed,
+                                             "Method not allowed", ver, ka);
+        co_return co_await getFavoriteMechanics(userId, ver, ka, ctx, pool);
+    }
+
+    // ── POST | DELETE /users/{id}/favorites/{mechanicId} ─────────────
+    if (path_parts.size() == 4 && path_parts[2] == "favorites")
+    {
+        const MechanicId mechanicId = http_utils::parse_int(path_parts[3]);
+        if (mechanicId <= 0)
+            co_return http_utils::make_error(http::status::bad_request,
+                                             "Invalid mechanic ID", ver, ka);
+
+        switch (req.method())
+        {
+        case http::verb::post:
+            co_return co_await addFavoriteMechanic(userId, mechanicId, ver, ka, ctx, pool);
+        case http::verb::delete_:
+            co_return co_await removeFavoriteMechanic(userId, mechanicId, ver, ka, ctx, pool);
+        default:
+            co_return http_utils::make_error(http::status::method_not_allowed,
+                                             "Method not allowed", ver, ka);
+        }
     }
 
     // ── Fallback — no route matched ──────────────────────────────────
@@ -904,4 +934,136 @@ CustomersHandler::getReviewsByUser(UserId userId, unsigned ver, bool ka,
 
     co_return http_utils::make_json_response(http::status::ok,
                                              json(res.reviews), ver, ka);
+}
+
+net::awaitable<http::response<http::string_body>>
+CustomersHandler::getFavoriteMechanics(UserId userId, unsigned ver, bool ka,
+                                       ServiceContext &ctx, net::thread_pool &pool)
+{
+    struct Result
+    {
+        std::vector<MechanicId> favorites;
+        std::string error;
+        bool badRequest{false};
+    };
+
+    auto res = co_await net::co_spawn(
+        pool,
+        [&ctx, userId]() -> net::awaitable<Result>
+        {
+            Result r;
+            try
+            {
+                r.favorites = ctx.customerService.listFavoriteMechanics(userId);
+            }
+            catch (const std::invalid_argument &e)
+            {
+                r.error = e.what();
+                r.badRequest = true;
+            }
+            catch (const std::exception &e)
+            {
+                r.error = e.what();
+            }
+            co_return r;
+        },
+        net::use_awaitable);
+
+    if (res.badRequest)
+        co_return http_utils::make_error(http::status::bad_request,
+                                         res.error, ver, ka);
+    if (!res.error.empty())
+        co_return http_utils::make_error(http::status::internal_server_error,
+                                         res.error, ver, ka);
+
+    co_return http_utils::make_json_response(http::status::ok,
+                                             json(res.favorites), ver, ka);
+}
+
+net::awaitable<http::response<http::string_body>>
+CustomersHandler::addFavoriteMechanic(UserId userId, MechanicId mechanicId,
+                                      unsigned ver, bool ka,
+                                      ServiceContext &ctx, net::thread_pool &pool)
+{
+    struct Result
+    {
+        std::string error;
+        bool badRequest{false};
+    };
+
+    auto res = co_await net::co_spawn(
+        pool,
+        [&ctx, userId, mechanicId]() -> net::awaitable<Result>
+        {
+            Result r;
+            try
+            {
+                ctx.customerService.addFavoriteMechanic(userId, mechanicId);
+            }
+            catch (const std::invalid_argument &e)
+            {
+                r.error = e.what();
+                r.badRequest = true;
+            }
+            catch (const std::exception &e)
+            {
+                r.error = e.what();
+            }
+            co_return r;
+        },
+        net::use_awaitable);
+
+    if (res.badRequest)
+        co_return http_utils::make_error(http::status::bad_request,
+                                         res.error, ver, ka);
+    if (!res.error.empty())
+        co_return http_utils::make_error(http::status::internal_server_error,
+                                         res.error, ver, ka);
+
+    co_return http_utils::make_json_response(http::status::created,
+                                             json{{"ok", true}}, ver, ka);
+}
+
+net::awaitable<http::response<http::string_body>>
+CustomersHandler::removeFavoriteMechanic(UserId userId, MechanicId mechanicId,
+                                         unsigned ver, bool ka,
+                                         ServiceContext &ctx, net::thread_pool &pool)
+{
+    struct Result
+    {
+        std::string error;
+        bool badRequest{false};
+    };
+
+    auto res = co_await net::co_spawn(
+        pool,
+        [&ctx, userId, mechanicId]() -> net::awaitable<Result>
+        {
+            Result r;
+            try
+            {
+                ctx.customerService.removeFavoriteMechanic(userId, mechanicId);
+            }
+            catch (const std::invalid_argument &e)
+            {
+                r.error = e.what();
+                r.badRequest = true;
+            }
+            catch (const std::exception &e)
+            {
+                r.error = e.what();
+            }
+            co_return r;
+        },
+        net::use_awaitable);
+
+    if (res.badRequest)
+        co_return http_utils::make_error(http::status::bad_request,
+                                         res.error, ver, ka);
+    if (!res.error.empty())
+        co_return http_utils::make_error(http::status::internal_server_error,
+                                         res.error, ver, ka);
+
+    co_return http_utils::make_json_response(http::status::ok,
+                                             json{{"ok", true}}, ver, ka);
 }

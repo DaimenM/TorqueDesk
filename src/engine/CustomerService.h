@@ -205,6 +205,26 @@ public:
     /// @throws std::runtime_error If mechanic is missing.
     MechanicDTO viewMechanicProfile(MechanicId mechanicId);
 
+    // ---- Favorite Mechanics ----
+
+    /// @brief Mark a mechanic as a favorite for a customer.
+    /// @param customerId Customer user id.
+    /// @param mechanicId Mechanic user id.
+    /// @return True if operation succeeds.
+    /// @throws std::invalid_argument If ids are invalid or records are missing.
+    bool addFavoriteMechanic(UserId customerId, MechanicId mechanicId);
+    /// @brief Remove a mechanic from a customer's favorites.
+    /// @param customerId Customer user id.
+    /// @param mechanicId Mechanic user id.
+    /// @return True if operation succeeds.
+    /// @throws std::invalid_argument If ids are invalid or records are missing.
+    bool removeFavoriteMechanic(UserId customerId, MechanicId mechanicId);
+    /// @brief List all favorited mechanic ids for a customer.
+    /// @param customerId Customer user id.
+    /// @return Favorited mechanic ids.
+    /// @throws std::invalid_argument If id is invalid or customer is missing.
+    std::vector<MechanicId> listFavoriteMechanics(UserId customerId);
+
     // ---- Appointments ----
 
     /// @brief Create a new appointment request.

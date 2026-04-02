@@ -211,6 +211,29 @@ void CustomerService::searchMechanics(const QString &specialty)
     connect(reply, &QNetworkReply::finished, this, &CustomerService::onSearchMechanicsReply);
 }
 
+void CustomerService::loadFavorites(UserId userId)
+{
+    QNetworkReply *reply = m_network->get(QString("/users/%1/favorites").arg(userId));
+    connect(reply, &QNetworkReply::finished, this, &CustomerService::onLoadFavoritesReply);
+}
+
+void CustomerService::addFavorite(UserId userId, MechanicId mechanicId)
+{
+    m_pendingFavoriteMechanicId = mechanicId;
+    QNetworkReply *reply = m_network->post(
+        QString("/users/%1/favorites/%2").arg(userId).arg(mechanicId),
+        QByteArray{});
+    connect(reply, &QNetworkReply::finished, this, &CustomerService::onAddFavoriteReply);
+}
+
+void CustomerService::removeFavorite(UserId userId, MechanicId mechanicId)
+{
+    m_pendingFavoriteMechanicId = mechanicId;
+    QNetworkReply *reply = m_network->deleteResource(
+        QString("/users/%1/favorites/%2").arg(userId).arg(mechanicId));
+    connect(reply, &QNetworkReply::finished, this, &CustomerService::onRemoveFavoriteReply);
+}
+
 void CustomerService::onSearchMechanicsReply()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
@@ -223,6 +246,59 @@ void CustomerService::onSearchMechanicsReply()
     }
 
     emit mechanicsLoaded(QJsonDocument::fromJson(reply->readAll()).array());
+}
+
+void CustomerService::onLoadFavoritesReply()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply) return;
+    reply->deleteLater();
+
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
+
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to load favorite mechanics.")));
+        return;
+    }
+
+    emit favoritesLoaded(QJsonDocument::fromJson(body).array());
+}
+
+void CustomerService::onAddFavoriteReply()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply) return;
+    reply->deleteLater();
+
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
+
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to add favorite mechanic.")));
+        return;
+    }
+
+    emit favoriteAdded(m_pendingFavoriteMechanicId);
+    m_pendingFavoriteMechanicId = -1;
+}
+
+void CustomerService::onRemoveFavoriteReply()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply) return;
+    reply->deleteLater();
+
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
+
+    if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0)) {
+        emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to remove favorite mechanic.")));
+        return;
+    }
+
+    emit favoriteRemoved(m_pendingFavoriteMechanicId);
+    m_pendingFavoriteMechanicId = -1;
 }
 
 // ── Appointments (customer side) ─────────────────────────────────────────────
