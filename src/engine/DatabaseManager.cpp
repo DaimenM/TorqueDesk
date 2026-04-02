@@ -25,7 +25,7 @@ static std::string nowISO()
     return std::string(buffer);
 }
 
-// ---- Schema helpers — each creates one table + indexes if missing ----
+// schema helpers
 static void ensureCustomersSchema(SQLite::Database &db)
 {
     db.exec(
@@ -38,9 +38,8 @@ static void ensureCustomersSchema(SQLite::Database &db)
         "role INTEGER NOT NULL CHECK(role IN (0, 1)), "
         "createdAt TEXT NOT NULL DEFAULT (datetime('now')))");
 
-    // If the DB already exists from an older schema version, SQLite will not
-    // add new columns automatically because this is `CREATE TABLE IF NOT EXISTS`.
-    // Add any missing columns that current code expects.
+    // old databases keep their current columns
+    // add columns that newer code expects
     auto tryAddColumn = [&](const std::string &sql)
     {
         try
@@ -49,8 +48,7 @@ static void ensureCustomersSchema(SQLite::Database &db)
         }
         catch (...)
         {
-            // Ignore failures (e.g. duplicate column name, unsupported ALTER, etc.).
-            // If a required column is still missing, the signup endpoint will surface it.
+            // ignore duplicate or unsupported alter errors
         }
     };
 
@@ -192,8 +190,7 @@ static void ensureReviewsSchema(SQLite::Database &db)
         "jobId INTEGER NOT NULL UNIQUE, "
         "customerId INTEGER NOT NULL, "
         "mechanicId INTEGER NOT NULL, "
-        "rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5), "
-        "comment TEXT, "
+        "rating REAL NOT NULL CHECK(rating >= 1.0 AND rating <= 5.0 AND abs(rating - round(rating)) < 0.000001), "
         "createdAt TEXT NOT NULL DEFAULT (datetime('now')), "
         "FOREIGN KEY(jobId) REFERENCES jobs(id) ON DELETE CASCADE ON UPDATE CASCADE, "
         "FOREIGN KEY(customerId) REFERENCES customers(id) ON DELETE RESTRICT ON UPDATE CASCADE, "
@@ -247,7 +244,7 @@ static void ensureJobLabourItemsSchema(SQLite::Database &db)
     db.exec("CREATE INDEX IF NOT EXISTS idx_job_labour_items_job ON job_labour_items(jobId)");
 }
 
-// enable FK enforcement then create all tables
+// enable foreign keys and ensure all schemas
 static void ensureAllSchemas(SQLite::Database &db)
 {
     db.exec("PRAGMA foreign_keys = ON");
@@ -265,7 +262,7 @@ static void ensureAllSchemas(SQLite::Database &db)
     ensureMessagesSchema(db);
 }
 
-// ---- Seed default mechanic accounts (runs once on fresh DB) ----
+// seed default mechanics when database is empty
 static void seedDefaultMechanics(SQLite::Database &db)
 {
     SQLite::Statement countQ(db, "SELECT COUNT(*) FROM mechanics");
@@ -336,7 +333,7 @@ static void seedDefaultMechanics(SQLite::Database &db)
     std::cout << "Seeded " << seeds.size() << " default mechanic accounts.\n";
 }
 
-// ==================== Constructor / Destructor ====================
+// constructor and destructor
 DatabaseManager::DatabaseManager() : db("torquedesk.db", SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE)
 {
     try
@@ -361,7 +358,7 @@ void DatabaseManager::seedIfEmpty()
     seedDefaultMechanics(db);
 }
 
-// ==================== Utility methods ====================
+// utility methods
 
 bool DatabaseManager::deleteUser(UserId userId)
 {
@@ -396,7 +393,7 @@ int DatabaseManager::getUserCount()
     return 0;
 }
 
-// ==================== Record-oriented User CRUD ====================
+// user operations
 
 UserId DatabaseManager::createUser(const UserRecord &user)
 {
@@ -484,6 +481,7 @@ bool DatabaseManager::updateUser(UserId id, const UserUpdate &update)
 {
     try
     {
+        // build only the fields that were provided
         std::string sql = "UPDATE customers SET ";
         bool first = true;
         if (update.email.has_value())
@@ -516,6 +514,7 @@ bool DatabaseManager::updateUser(UserId id, const UserUpdate &update)
 
         SQLite::Statement query(db, sql);
 
+        // bind values in the same order they were appended above
         int idx = 1;
         if (update.email.has_value())
             query.bind(idx++, *update.email);
@@ -541,7 +540,7 @@ bool DatabaseManager::updateUser(UserId id, const UserUpdate &update)
     }
 }
 
-// ==================== Vehicle CRUD ====================
+// vehicle operations
 
 VehicleId DatabaseManager::createVehicle(UserId ownerUserId, const VehicleRecord &vehicle)
 {
@@ -664,6 +663,7 @@ bool DatabaseManager::updateVehicle(VehicleId vehicleId, const VehicleUpdate &up
     if (vehicleId <= 0)
         return false;
 
+    // collect changed columns for a partial update
     std::vector<std::string> sets;
     if (updates.vin.has_value())
         sets.emplace_back("vin = ?");
@@ -692,6 +692,7 @@ bool DatabaseManager::updateVehicle(VehicleId vehicleId, const VehicleUpdate &up
     {
         SQLite::Statement stmt(db, sql);
 
+        // keep bind order aligned with the generated set list
         int idx = 1;
         if (updates.vin.has_value())
             stmt.bind(idx++, updates.vin.value());
@@ -746,7 +747,7 @@ bool DatabaseManager::deleteVehicle(VehicleId vehicleId)
     }
 }
 
-// ==================== Jobs CRUD ====================
+// job operations
 
 JobId DatabaseManager::createJobFromAppointment(AppointmentId appointmentId)
 {
@@ -785,7 +786,7 @@ JobId DatabaseManager::createJobFromAppointment(AppointmentId appointmentId)
         stmt.exec();
         auto jobId = static_cast<JobId>(db.getLastInsertRowid());
 
-        // Seed the notes log
+        // add initial job note
         addJobNote(jobId, "update", "Job created");
 
         return jobId;
@@ -1018,7 +1019,7 @@ bool DatabaseManager::markJobComplete(JobId jobId)
     }
 }
 
-// ==================== Job Notes CRUD ====================
+// job note operations
 
 JobNoteId DatabaseManager::addJobNote(JobId jobId, const std::string &type, const std::string &text)
 {
@@ -1082,7 +1083,7 @@ std::vector<JobNoteRecord> DatabaseManager::listJobNotes(JobId jobId)
     }
 }
 
-// ==================== Job Labour Items CRUD ====================
+// job labour item operations
 
 LabourItemId DatabaseManager::addLabourItem(JobId jobId, const std::string &description, double hours, double ratePerHour)
 {
@@ -1171,7 +1172,7 @@ bool DatabaseManager::deleteLabourItem(LabourItemId itemId)
     }
 }
 
-// ==================== Mechanics CRUD ====================
+// mechanic operations
 
 std::optional<MechanicRecord> DatabaseManager::getMechanicByUserId(UserId userId)
 {
@@ -1233,11 +1234,10 @@ std::vector<MechanicRecord> DatabaseManager::searchMechanics(const MechanicSearc
         std::string sql =
             "SELECT id, userId, displayName, shopName, hourlyRate, specialties FROM mechanics";
 
-        bool hasWhere = false;
+        // add optional specialty filter when requested
         if (filters.specialty.has_value())
         {
             sql += " WHERE specialties LIKE ?";
-            hasWhere = true;
         }
 
         SQLite::Statement stmt(db, sql);
@@ -1345,7 +1345,7 @@ bool DatabaseManager::updateMechanicProfile(MechanicId mechanicId, const Mechani
         if (changed > 0)
             return true;
 
-        // No row updated; insert a new row for this mechanicId/userId
+        // insert a row when update matched nothing
         SQLite::Statement insert(
             db,
             "INSERT OR REPLACE INTO mechanics (id, userId, displayName, shopName, hourlyRate, specialties) "
@@ -1373,10 +1373,11 @@ bool DatabaseManager::updateMechanicProfile(MechanicId mechanicId, const Mechani
     }
 }
 
-// ==================== Transactions ====================
+// transaction operations
 
 void DatabaseManager::beginTransaction()
 {
+    // allow nested callers to safely no-op
     if (inTx_)
         return;
     db.exec("BEGIN TRANSACTION");
@@ -1385,6 +1386,7 @@ void DatabaseManager::beginTransaction()
 
 void DatabaseManager::commit()
 {
+    // skip commit when no transaction is active
     if (!inTx_)
         return;
     db.exec("COMMIT");
@@ -1393,6 +1395,7 @@ void DatabaseManager::commit()
 
 void DatabaseManager::rollback()
 {
+    // skip rollback when no transaction is active
     if (!inTx_)
         return;
     try
@@ -1405,7 +1408,7 @@ void DatabaseManager::rollback()
     inTx_ = false;
 }
 
-// ==================== Appointments ====================
+// appointment operations
 
 std::optional<AppointmentRecord> DatabaseManager::getAppointmentById(AppointmentId appointmentId)
 {
@@ -1588,7 +1591,7 @@ bool DatabaseManager::cancelAppointment(AppointmentId appointmentId, const std::
     }
 }
 
-// ==================== Symptom Forms (lookup) ====================
+// symptom form operations
 
 std::optional<SymptomFormRecord> DatabaseManager::getSymptomFormById(SymptomFormId formId)
 {
@@ -1655,6 +1658,7 @@ std::vector<SymptomFormRecord> DatabaseManager::listSymptomFormsForCustomer(User
 }
 bool DatabaseManager::updateSymptomForm(SymptomFormId formId, const SymptomFormUpdate &updates)
 {
+    // build a partial update based on optional fields
     std::string sql = "UPDATE symptom_forms SET";
     bool first = true;
     if (updates.description.has_value())
@@ -1697,18 +1701,17 @@ bool DatabaseManager::validateFormOwnership(SymptomFormId formId, UserId custome
     return false;
 }
 
-// ==================== Reviews ====================
+// review operations
 
 ReviewId DatabaseManager::createReview(const ReviewRecord &review)
 {
     SQLite::Statement stmt{db,
-                           "INSERT INTO reviews(jobId, customerId, mechanicId, rating, comment, createdAt) VALUES (?, ?, ?, ?, ?, ?)"};
+                           "INSERT INTO reviews(jobId, customerId, mechanicId, rating, createdAt) VALUES (?, ?, ?, ?, ?)"};
     stmt.bind(1, static_cast<int64_t>(review.jobId));
     stmt.bind(2, static_cast<int64_t>(review.customerId));
     stmt.bind(3, static_cast<int64_t>(review.mechanicId));
     stmt.bind(4, review.rating);
-    stmt.bind(5, review.comment);
-    stmt.bind(6, nowISO());
+    stmt.bind(5, nowISO());
     stmt.exec();
     return static_cast<ReviewId>(db.getLastInsertRowid());
 }
@@ -1718,7 +1721,7 @@ std::vector<ReviewRecord> DatabaseManager::listReviewsForCustomer(UserId id)
     try
     {
         SQLite::Statement stmt(db,
-                               "SELECT * FROM reviews WHERE customerId = ?");
+                               "SELECT id, jobId, customerId, mechanicId, rating, createdAt FROM reviews WHERE customerId = ?");
         stmt.bind(1, static_cast<int64_t>(id));
         while (stmt.executeStep())
         {
@@ -1727,9 +1730,8 @@ std::vector<ReviewRecord> DatabaseManager::listReviewsForCustomer(UserId id)
             r.jobId = stmt.getColumn(1).getInt64();
             r.customerId = stmt.getColumn(2).getInt64();
             r.mechanicId = stmt.getColumn(3).getInt64();
-            r.rating = stmt.getColumn(4).getInt();
-            r.comment = stmt.getColumn(5).getText();
-            r.createdAt = stmt.getColumn(6).getText();
+            r.rating = stmt.getColumn(4).getDouble();
+            r.createdAt = stmt.getColumn(5).getText();
             results.push_back(std::move(r));
         }
     }
@@ -1748,7 +1750,7 @@ std::vector<ReviewRecord> DatabaseManager::listReviewsForMechanic(MechanicId mec
     {
         ensureReviewsSchema(db);
         SQLite::Statement stmt(db,
-                               "SELECT id, jobId, customerId, mechanicId, rating, comment, createdAt "
+                               "SELECT id, jobId, customerId, mechanicId, rating, createdAt "
                                "FROM reviews WHERE mechanicId = ?");
         stmt.bind(1, static_cast<int64_t>(mechanicId));
         while (stmt.executeStep())
@@ -1758,9 +1760,8 @@ std::vector<ReviewRecord> DatabaseManager::listReviewsForMechanic(MechanicId mec
             r.jobId = stmt.getColumn(1).getInt64();
             r.customerId = stmt.getColumn(2).getInt64();
             r.mechanicId = stmt.getColumn(3).getInt64();
-            r.rating = stmt.getColumn(4).getInt();
-            r.comment = stmt.getColumn(5).getText();
-            r.createdAt = stmt.getColumn(6).getText();
+            r.rating = stmt.getColumn(4).getDouble();
+            r.createdAt = stmt.getColumn(5).getText();
             results.push_back(std::move(r));
         }
         return results;
@@ -1770,6 +1771,24 @@ std::vector<ReviewRecord> DatabaseManager::listReviewsForMechanic(MechanicId mec
         throw std::runtime_error(std::string("listReviewsForMechanic failed: ") + e.what());
     }
 }
+
+bool DatabaseManager::hasReviewForJob(JobId jobId)
+{
+    if (jobId <= 0)
+    {
+        return false;
+    }
+
+    SQLite::Statement stmt(db, "SELECT COUNT(*) FROM reviews WHERE jobId = ?");
+    stmt.bind(1, static_cast<int64_t>(jobId));
+
+    if (!stmt.executeStep())
+    {
+        return false;
+    }
+    return stmt.getColumn(0).getInt() > 0;
+}
+
 bool DatabaseManager::deleteReview(ReviewId reviewId)
 {
     SQLite::Statement stmt(db,
@@ -1787,6 +1806,7 @@ void DatabaseManager::resetDatabase()
 {
     try
     {
+        // disable fk checks while dropping related tables
         db.exec("PRAGMA foreign_keys = OFF");
         db.exec("DROP TABLE IF EXISTS reviews");
         db.exec("DROP TABLE IF EXISTS job_notes");
@@ -1799,6 +1819,7 @@ void DatabaseManager::resetDatabase()
         db.exec("DROP TABLE IF EXISTS customers");
         db.exec("PRAGMA foreign_keys = ON");
 
+        // recreate schema in one place
         ensureAllSchemas(db);
     }
     catch (std::exception &e)
@@ -1854,11 +1875,11 @@ AppointmentId DatabaseManager::createAppointment(const AppointmentRecord &req)
     }
 }
 
-// ==================== Conversations & Messages ====================
+// conversation and message operations
 
 ConversationId DatabaseManager::createConversation(UserId participantA, UserId participantB)
 {
-    // Normalize ordering so the UNIQUE constraint works consistently
+    // normalize participant order for unique constraint
     UserId a = std::min(participantA, participantB);
     UserId b = std::max(participantA, participantB);
     try

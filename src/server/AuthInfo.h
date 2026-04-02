@@ -1,6 +1,7 @@
 /**
  * @file AuthInfo.h
  * @brief Lightweight struct carrying the authenticated user's identity.
+ * @author Shane Edelstein, Kalan Roye
  */
 #pragma once
 

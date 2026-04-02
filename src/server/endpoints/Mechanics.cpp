@@ -1,6 +1,7 @@
 /**
  * @file Mechanics.cpp
  * @brief Mechanic endpoint implementation — search, profile, jobs, appointments, reviews.
+ * @author Shane Edelstein, Kalan Roye
  */
 #include "Mechanics.h"
 

@@ -1,6 +1,7 @@
 /**
  * @file Messages.cpp
  * @brief Chat endpoint implementation — conversations and messages.
+ * @author Shane Edelstein, Kalan Roye
  */
 #include "Messages.h"
 

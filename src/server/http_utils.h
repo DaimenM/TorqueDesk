@@ -2,6 +2,7 @@
  * @file http_utils.h
  * @brief Inline HTTP helpers — path splitting, query-string parsing,
  *        JSON response builders, cookie extraction.
+ * @author Shane Edelstein, Kalan Roye
  */
 #pragma once
 

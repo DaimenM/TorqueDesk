@@ -245,11 +245,8 @@ struct JobDTO
 /// @brief Payload for submitting a new review.
 struct ReviewCreate
 {
-    UserId customerId{};
-    MechanicId mechanicId{};
     JobId jobId{};
-    int rating{0};
-    std::string comment;
+    double rating{0.0};
 };
 
 /// @brief Review data sent to frontend.
@@ -259,8 +256,7 @@ struct ReviewDTO
     MechanicId mechanicId{};
     UserId customerId{};
     JobId jobId{};
-    int rating{0};
-    std::string comment;
+    double rating{0.0};
     std::string createdAt;
     std::string customerName;
 };

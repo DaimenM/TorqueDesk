@@ -2,6 +2,7 @@
  * @file Vehicles.cpp
  * @brief Vehicle endpoint implementation — get, update, delete, create
  *        symptom form.
+ * @author Shane Edelstein, Kalan Roye
  */
 #include "Vehicles.h"
 #include "torquedesk/Json.h"

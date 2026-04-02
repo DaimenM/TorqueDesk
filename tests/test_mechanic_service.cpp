@@ -343,16 +343,14 @@ TEST_F(MechanicServiceTests, GetMechanicProfile_WithReviews)
   r1.customerId = cid;
   r1.mechanicId = mid;
   r1.jobId = jobId1;
-  r1.rating = 4;
-  r1.comment = "Good";
+  r1.rating = 4.0;
   db.createReview(r1);
 
   ReviewRecord r2;
   r2.customerId = cid;
   r2.mechanicId = mid;
   r2.jobId = jobId2;
-  r2.rating = 2;
-  r2.comment = "Meh";
+  r2.rating = 2.0;
   db.createReview(r2);
 
   auto dto = svc.getMechanicProfile(mid);
@@ -983,14 +981,12 @@ TEST_F(MechanicServiceTests, ListMyReviews_HappyPath)
   r.customerId = cid;
   r.mechanicId = mid;
   r.jobId = jobId;
-  r.rating = 5;
-  r.comment = "Excellent work!";
+  r.rating = 5.0;
   db.createReview(r);
 
   auto reviews = svc.listMyReviews(mid);
   ASSERT_EQ(reviews.size(), 1u);
-  EXPECT_EQ(reviews[0].rating, 5);
-  EXPECT_EQ(reviews[0].comment, "Excellent work!");
+  EXPECT_DOUBLE_EQ(reviews[0].rating, 5.0);
   EXPECT_EQ(reviews[0].mechanicId, mid);
   EXPECT_EQ(reviews[0].customerName, "RV_C");
 }
@@ -1029,16 +1025,14 @@ TEST_F(MechanicServiceTests, ListMyReviews_Multiple)
   r1.customerId = cid;
   r1.mechanicId = mid;
   r1.jobId = jobId1;
-  r1.rating = 4;
-  r1.comment = "Good";
+  r1.rating = 4.0;
   db.createReview(r1);
 
   ReviewRecord r2;
   r2.customerId = cid;
   r2.mechanicId = mid;
   r2.jobId = jobId2;
-  r2.rating = 2;
-  r2.comment = "Could be better";
+  r2.rating = 2.0;
   db.createReview(r2);
 
   auto reviews = svc.listMyReviews(mid);

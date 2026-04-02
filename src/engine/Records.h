@@ -142,8 +142,7 @@ struct ReviewRecord {
     JobId jobId{};
     UserId customerId{};
     MechanicId mechanicId{};
-    int rating{ 0 };
-    std::string comment;
+    double rating{0.0};
     std::string createdAt; // ISO datetime
 };
 

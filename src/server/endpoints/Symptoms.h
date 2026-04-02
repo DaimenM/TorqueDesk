@@ -1,6 +1,7 @@
 /**
  * @file Symptoms.h
  * @brief Handler for /symptoms/{id} — get, update, delete.
+ * @author Shane Edelstein, Kalan Roye
  */
 #pragma once
 

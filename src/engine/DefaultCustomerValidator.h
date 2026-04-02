@@ -5,6 +5,7 @@
 #pragma once
 #include <regex>
 #include <iostream>
+#include <cmath>
 
 #include "CustomerService.h"
 
@@ -33,10 +34,12 @@ public:
         return !form.description.empty() && form.severity >= 1 && form.severity <= 5;
     }
 
-    /// @brief Rating must be 1–5.
+    /// @brief Rating must be a whole number from 1 to 5.
     bool validateReview(const ReviewCreate &review) override
     {
-        return review.rating >= 1 && review.rating <= 5;
+        if (review.rating < 1.0 || review.rating > 5.0)
+            return false;
+        return std::fabs(review.rating - std::round(review.rating)) < 1e-9;
     }
 
     /// @brief All foreign-key IDs must be positive.

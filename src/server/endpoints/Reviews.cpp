@@ -1,6 +1,7 @@
 /**
  * @file Reviews.cpp
- * @brief Review endpoint implementation — create and delete.
+ * @brief Review endpoint implementation — create only (immutable reviews).
+ * @author Shane Edelstein, Kalan Roye
  */
 #include "Reviews.h"
 
@@ -20,20 +21,14 @@ ReviewsHandler::handle(const http::request<http::string_body> &req,
     if (req.method() != http::verb::post)
       co_return http_utils::make_error(http::status::method_not_allowed,
                                        "Method not allowed", ver, ka);
-    co_return co_await createReview(req, ver, ka, ctx, pool);
+    co_return co_await createReview(req, ver, ka, ctx, pool, auth);
   }
 
   // DELETE /reviews/{id}
-  if (path_parts.size() == 2 && path_parts[0] == "reviews")
+  if (path_parts.size() == 2 && path_parts[0] == "reviews" && req.method() == http::verb::delete_)
   {
-    if (req.method() != http::verb::delete_)
-      co_return http_utils::make_error(http::status::method_not_allowed,
-                                       "Method not allowed", ver, ka);
-    ReviewId reviewId = http_utils::parse_int(path_parts[1]);
-    if (reviewId < 0)
-      co_return http_utils::make_error(http::status::bad_request,
-                                       "Invalid review ID", ver, ka);
-    co_return co_await deleteReview(reviewId, ver, ka, ctx, pool);
+    co_return http_utils::make_error(http::status::method_not_allowed,
+                                     "Reviews are immutable", ver, ka);
   }
 
   co_return http_utils::make_error(http::status::not_found,
@@ -44,8 +39,16 @@ ReviewsHandler::handle(const http::request<http::string_body> &req,
 net::awaitable<http::response<http::string_body>>
 ReviewsHandler::createReview(const http::request<http::string_body> &req,
                              unsigned ver, bool ka,
-                             ServiceContext &ctx, net::thread_pool &pool)
+                             ServiceContext &ctx,
+                             net::thread_pool &pool,
+                             const std::optional<AuthInfo> &auth)
 {
+  if (!auth.has_value() || auth->role != UserRole::CUSTOMER)
+  {
+    co_return http_utils::make_error(http::status::forbidden,
+                                     "Only customers can submit reviews", ver, ka);
+  }
+
   json body;
   bool parseOk = true;
   try
@@ -77,14 +80,16 @@ ReviewsHandler::createReview(const http::request<http::string_body> &req,
     std::string error;
   };
 
+  const UserId customerId = auth->userId;
+
   auto res = co_await net::co_spawn(
       pool,
-      [&ctx, review]() -> net::awaitable<Result>
+      [&ctx, customerId, review]() -> net::awaitable<Result>
       {
         Result r;
         try
         {
-          r.reviewId = ctx.customerService.submitReview(review);
+          r.reviewId = ctx.customerService.submitReview(customerId, review);
         }
         catch (const std::exception &e)
         {
@@ -95,48 +100,13 @@ ReviewsHandler::createReview(const http::request<http::string_body> &req,
       net::use_awaitable);
 
   if (!res.error.empty())
-    co_return http_utils::make_error(http::status::internal_server_error,
-                                     res.error, ver, ka);
+  {
+    const auto status = res.error.find("UNIQUE") != std::string::npos
+                            ? http::status::conflict
+                            : http::status::bad_request;
+    co_return http_utils::make_error(status, res.error, ver, ka);
+  }
 
   co_return http_utils::make_json_response(http::status::created,
                                            json{{"reviewId", res.reviewId}}, ver, ka);
-}
-
-// DELETE /reviews/{id}
-net::awaitable<http::response<http::string_body>>
-ReviewsHandler::deleteReview(ReviewId reviewId, unsigned ver, bool ka,
-                             ServiceContext &ctx, net::thread_pool &pool)
-{
-  struct Result
-  {
-    bool success{false};
-    std::string error;
-  };
-
-  auto res = co_await net::co_spawn(
-      pool,
-      [&ctx, reviewId]() -> net::awaitable<Result>
-      {
-        Result r;
-        try
-        {
-          r.success = ctx.customerService.deleteMyReview(reviewId);
-        }
-        catch (const std::exception &e)
-        {
-          r.error = e.what();
-        }
-        co_return r;
-      },
-      net::use_awaitable);
-
-  if (!res.error.empty())
-    co_return http_utils::make_error(http::status::internal_server_error,
-                                     res.error, ver, ka);
-  if (!res.success)
-    co_return http_utils::make_error(http::status::not_found,
-                                     "Review not found", ver, ka);
-
-  co_return http_utils::make_json_response(http::status::ok,
-                                           json{{"message", "Review deleted"}}, ver, ka);
 }

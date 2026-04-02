@@ -188,7 +188,6 @@ inline void to_json(json &j, const ReviewRecord &r)
       {"customerId", r.customerId},
       {"mechanicId", r.mechanicId},
       {"rating", r.rating},
-      {"comment", r.comment},
       {"createdAt", r.createdAt}};
 }
 
@@ -199,7 +198,6 @@ inline void from_json(const json &j, ReviewRecord &r)
   r.customerId = j.value("customerId", UserId{0});
   r.mechanicId = j.value("mechanicId", MechanicId{0});
   j.at("rating").get_to(r.rating);
-  r.comment = j.value("comment", std::string{});
   r.createdAt = j.value("createdAt", std::string{});
 }
 

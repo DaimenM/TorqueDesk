@@ -1,6 +1,7 @@
 /**
  * @file Vehicles.h
  * @brief Handler for /vehicles/{id} and /vehicles/{id}/symptoms.
+ * @author Shane Edelstein, Kalan Roye
  */
 #pragma once
 

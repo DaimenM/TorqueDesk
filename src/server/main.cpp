@@ -1,6 +1,7 @@
 /**
  * @file main.cpp
  * @brief Entry point for the TorqueDesk REST API server.
+ * @author Shane Edelstein, Kalan Roye
  */
 #include <boost/asio.hpp>
 #include "Server.h"

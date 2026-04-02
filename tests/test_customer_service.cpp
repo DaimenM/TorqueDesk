@@ -10,6 +10,7 @@
 #include "../src/engine/CustomerService.h"
 #include "../src/engine/RatingEngine.h"
 #include "../src/engine/ProfitabilityEngine.h"
+#include "../src/engine/DefaultCustomerValidator.h"
 #include <cstdio>
 
 /// @name Minimal stub implementations
@@ -125,7 +126,7 @@ protected:
   static VehicleId createTestVehicle(CustomerService &svc, UserId custId)
   {
     VehicleCreate v;
-    v.vin = "TESTVIN001";
+    v.vin = "1HGCM82633A123456";
     v.make = "Toyota";
     v.model = "Camry";
     v.year = 2022;
@@ -400,7 +401,7 @@ TEST_F(CustomerServiceTests, GetVehicle_HappyPath)
 
   auto dto = svc.getVehicle(vid);
   EXPECT_EQ(dto.vehicleId, vid);
-  EXPECT_EQ(dto.vin, "TESTVIN001");
+  EXPECT_EQ(dto.vin, "1HGCM82633A123456");
   EXPECT_EQ(dto.make, "Toyota");
   EXPECT_EQ(dto.model, "Camry");
   EXPECT_EQ(dto.year, 2022);
@@ -1298,19 +1299,18 @@ TEST_F(CustomerServiceTests, SubmitReview_HappyPath)
   auto vid = createTestVehicle(svc, cid);
   auto fid = createTestSymptomForm(svc, cid, vid);
   auto [apptId, jobId] = createTestAppointmentAndJob(db, svc, cid, mid, vid, fid);
+  (void)apptId;
+  EXPECT_TRUE(db.markJobComplete(jobId));
 
   ReviewCreate rc;
-  rc.customerId = cid;
-  rc.mechanicId = mid;
   rc.jobId = jobId;
-  rc.rating = 5;
-  rc.comment = "Great work!";
+  rc.rating = 5.0;
 
-  auto rid = svc.submitReview(rc);
+  auto rid = svc.submitReview(cid, rc);
   EXPECT_GT(rid, 0);
 }
 
-/// @brief Verify that listMyReviews returns a review with the correct rating and comment.
+/// @brief Verify that listMyReviews returns a review with the correct rating.
 TEST_F(CustomerServiceTests, ListMyReviews_HappyPath)
 {
   DatabaseManager db;
@@ -1324,19 +1324,17 @@ TEST_F(CustomerServiceTests, ListMyReviews_HappyPath)
   auto vid = createTestVehicle(svc, cid);
   auto fid = createTestSymptomForm(svc, cid, vid);
   auto [apptId, jobId] = createTestAppointmentAndJob(db, svc, cid, mid, vid, fid);
+  (void)apptId;
+  EXPECT_TRUE(db.markJobComplete(jobId));
 
   ReviewCreate rc;
-  rc.customerId = cid;
-  rc.mechanicId = mid;
   rc.jobId = jobId;
-  rc.rating = 4;
-  rc.comment = "Good";
-  svc.submitReview(rc);
+  rc.rating = 4.0;
+  svc.submitReview(cid, rc);
 
   auto list = svc.listMyReviews(cid);
   ASSERT_EQ(list.size(), 1u);
-  EXPECT_EQ(list[0].rating, 4);
-  EXPECT_EQ(list[0].comment, "Good");
+  EXPECT_DOUBLE_EQ(list[0].rating, 4.0);
   EXPECT_EQ(list[0].customerId, cid);
 }
 
@@ -1366,8 +1364,8 @@ TEST_F(CustomerServiceTests, ListMyReviews_InvalidId)
   EXPECT_THROW(svc.listMyReviews(0), std::invalid_argument);
 }
 
-/// @brief Verify that deleteMyReview removes the review so listMyReviews is empty.
-TEST_F(CustomerServiceTests, DeleteMyReview_HappyPath)
+/// @brief Verify that a job cannot be reviewed before it is completed.
+TEST_F(CustomerServiceTests, SubmitReview_RejectsIncompleteJob)
 {
   DatabaseManager db;
   RatingEngine r(db, 30);
@@ -1380,22 +1378,17 @@ TEST_F(CustomerServiceTests, DeleteMyReview_HappyPath)
   auto vid = createTestVehicle(svc, cid);
   auto fid = createTestSymptomForm(svc, cid, vid);
   auto [apptId, jobId] = createTestAppointmentAndJob(db, svc, cid, mid, vid, fid);
+  (void)apptId;
 
   ReviewCreate rc;
-  rc.customerId = cid;
-  rc.mechanicId = mid;
   rc.jobId = jobId;
-  rc.rating = 3;
-  rc.comment = "OK";
-  auto rid = svc.submitReview(rc);
+  rc.rating = 3.0;
 
-  EXPECT_TRUE(svc.deleteMyReview(rid));
-  auto list = svc.listMyReviews(cid);
-  EXPECT_TRUE(list.empty());
+  EXPECT_THROW(svc.submitReview(cid, rc), std::invalid_argument);
 }
 
-/// @brief Verify that deleteMyReview throws invalid_argument for ID -1.
-TEST_F(CustomerServiceTests, DeleteMyReview_InvalidId)
+/// @brief Verify duplicate reviews for the same job are rejected.
+TEST_F(CustomerServiceTests, SubmitReview_RejectsDuplicateForSameJob)
 {
   DatabaseManager db;
   RatingEngine r(db, 30);
@@ -1403,7 +1396,76 @@ TEST_F(CustomerServiceTests, DeleteMyReview_InvalidId)
   TestCustomerValidator v;
   CustomerService svc(&db, r, p, v);
 
-  EXPECT_THROW(svc.deleteMyReview(-1), std::invalid_argument);
+  auto cid = createTestCustomer(db, "DR", "dr@t.com");
+  auto mid = createTestMechanic(db, "DM", "dm@t.com");
+  auto vid = createTestVehicle(svc, cid);
+  auto fid = createTestSymptomForm(svc, cid, vid);
+  auto [apptId, jobId] = createTestAppointmentAndJob(db, svc, cid, mid, vid, fid);
+  (void)apptId;
+  EXPECT_TRUE(db.markJobComplete(jobId));
+
+  ReviewCreate rc;
+  rc.jobId = jobId;
+  rc.rating = 3.0;
+
+  auto rid = svc.submitReview(cid, rc);
+  EXPECT_GT(rid, 0);
+  EXPECT_THROW(svc.submitReview(cid, rc), std::invalid_argument);
+}
+
+/// @brief Verify a customer cannot review someone else's completed job.
+TEST_F(CustomerServiceTests, SubmitReview_RejectsWrongCustomer)
+{
+  DatabaseManager db;
+  RatingEngine r(db, 30);
+  ProfitabilityEngine p(db, 100, 0.13);
+  TestCustomerValidator v;
+  CustomerService svc(&db, r, p, v);
+
+  auto ownerId = createTestCustomer(db, "Owner", "owner@test.com");
+  auto otherCustomerId = createTestCustomer(db, "Other", "other@test.com");
+  auto mid = createTestMechanic(db, "DM", "dm2@t.com");
+  auto vid = createTestVehicle(svc, ownerId);
+  auto fid = createTestSymptomForm(svc, ownerId, vid);
+  auto [apptId, jobId] = createTestAppointmentAndJob(db, svc, ownerId, mid, vid, fid);
+  (void)apptId;
+  EXPECT_TRUE(db.markJobComplete(jobId));
+
+  ReviewCreate rc;
+  rc.jobId = jobId;
+  rc.rating = 4.0;
+
+  EXPECT_THROW(svc.submitReview(otherCustomerId, rc), std::invalid_argument);
+}
+
+/// @brief Verify default validator enforces whole-star rating values.
+TEST_F(CustomerServiceTests, SubmitReview_RejectsNonIntegerRating)
+{
+  DatabaseManager db;
+  RatingEngine r(db, 30);
+  ProfitabilityEngine p(db, 100, 0.13);
+  DefaultCustomerValidator v;
+  CustomerService svc(&db, r, p, v);
+
+  auto cid = createTestCustomer(db, "HV", "hv@t.com");
+  auto mid = createTestMechanic(db, "HM", "hm@t.com");
+  auto vid = createTestVehicle(svc, cid);
+  auto fid = createTestSymptomForm(svc, cid, vid);
+  auto [apptId, jobId] = createTestAppointmentAndJob(db, svc, cid, mid, vid, fid);
+  (void)apptId;
+  EXPECT_TRUE(db.markJobComplete(jobId));
+
+  ReviewCreate rc;
+  rc.jobId = jobId;
+  rc.rating = 4.2;
+
+  EXPECT_THROW(svc.submitReview(cid, rc), std::invalid_argument);
+
+  rc.rating = 4.5;
+  EXPECT_THROW(svc.submitReview(cid, rc), std::invalid_argument);
+
+  rc.rating = 4.0;
+  EXPECT_GT(svc.submitReview(cid, rc), 0);
 }
 
 /// @}

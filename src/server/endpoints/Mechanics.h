@@ -1,6 +1,7 @@
 /**
  * @file Mechanics.h
  * @brief Handler for /mechanics — search, profile, jobs, appointments, reviews.
+ * @author Shane Edelstein, Kalan Roye
  */
 #pragma once
 

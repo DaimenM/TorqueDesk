@@ -328,6 +328,50 @@ QWidget *JobTrackingPage::buildDetailView()
 	activityLogList_->setAlternatingRowColors(true);
 	layout->addWidget(activityLogList_, 1);
 
+	auto *reviewTitle = new QLabel(tr("Rate This Job"), page);
+	reviewTitle->setFont(sectionFont);
+	layout->addWidget(reviewTitle);
+
+	reviewSection_ = new QWidget(page);
+	auto *reviewLayout = new QVBoxLayout(reviewSection_);
+	reviewLayout->setContentsMargins(0, 0, 0, 0);
+	reviewLayout->setSpacing(8);
+
+	reviewMessageLabel_ = new QLabel(tr("Rate this completed job from 1 to 5 stars."), reviewSection_);
+	reviewMessageLabel_->setWordWrap(true);
+	reviewLayout->addWidget(reviewMessageLabel_);
+
+	auto *starsRow = new QHBoxLayout();
+	starsRow->setContentsMargins(0, 0, 0, 0);
+	starsRow->setSpacing(4);
+	for (int i = 0; i < 5; ++i)
+	{
+		auto *starButton = new QPushButton(QStringLiteral("☆"), reviewSection_);
+		starButton->setFixedSize(28, 28);
+		starButton->setFlat(true);
+		starButton->setToolTip(tr("Set rating to %1").arg(i + 1));
+		reviewStarButtons_.push_back(starButton);
+		starsRow->addWidget(starButton);
+
+		connect(starButton, &QPushButton::clicked, this, [this, i]()
+						{
+			setSelectedReviewRating(static_cast<double>(i + 1)); });
+	}
+	starsRow->addStretch();
+	reviewLayout->addLayout(starsRow);
+
+	reviewValueLabel_ = new QLabel(reviewSection_);
+	reviewLayout->addWidget(reviewValueLabel_);
+
+	submitReviewButton_ = new QPushButton(tr("Submit Rating"), reviewSection_);
+	reviewLayout->addWidget(submitReviewButton_, 0, Qt::AlignLeft);
+
+	connect(submitReviewButton_, &QPushButton::clicked, this, &JobTrackingPage::submitReview);
+	layout->addWidget(reviewSection_);
+
+	setSelectedReviewRating(5.0);
+	reviewSection_->setVisible(false);
+
 	connect(backButton, &QPushButton::clicked, this, [this]()
 					{
 		stack_->setCurrentIndex(0);
@@ -819,6 +863,173 @@ void JobTrackingPage::renderJobDetail()
 		rescheduleButton_->setVisible(false);
 		setRescheduleSectionVisible(false);
 	}
+
+	refreshReviewSection();
+}
+
+void JobTrackingPage::refreshReviewSection()
+{
+	if (!reviewSection_)
+		return;
+
+	const QString stage = currentJob_.value("currentStage").toString().trimmed().toUpper();
+	const bool isDone = (stage == QStringLiteral("DONE"));
+	reviewSection_->setVisible(isDone);
+	if (!isDone)
+		return;
+
+	if (userId_ <= 0 || currentJobId_ <= 0)
+	{
+		setReviewControlsEnabled(false);
+		setReviewMessage(tr("Unable to load rating controls."), true);
+		return;
+	}
+
+	setReviewControlsEnabled(false);
+	reviewRequestInFlight_ = true;
+	setReviewMessage(tr("Checking if this job is already rated..."));
+
+	const JobId requestedJobId = currentJobId_;
+	auto *reply = networkManager_->get(QString("/users/%1/reviews").arg(userId_));
+	connect(reply, &QNetworkReply::finished, this, [this, reply, requestedJobId]()
+					{
+		reply->deleteLater();
+		reviewRequestInFlight_ = false;
+
+		if (requestedJobId != currentJobId_)
+			return;
+
+		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray body = reply->readAll();
+		if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+		{
+			setReviewControlsEnabled(true);
+			setReviewMessage(extractErrorMessage(body, tr("Could not load reviews.")), true);
+			return;
+		}
+
+		const QJsonDocument doc = QJsonDocument::fromJson(body);
+		if (!doc.isArray())
+		{
+			setReviewControlsEnabled(true);
+			setReviewMessage(tr("Could not load reviews."), true);
+			return;
+		}
+
+		double existingRating = -1.0;
+		for (const QJsonValue &value : doc.array())
+		{
+			const QJsonObject review = value.toObject();
+			const JobId reviewJobId = static_cast<JobId>(review.value("jobId").toVariant().toLongLong());
+			if (reviewJobId == currentJobId_)
+			{
+				existingRating = review.value("rating").toDouble(-1.0);
+				break;
+			}
+		}
+
+		if (existingRating > 0.0)
+		{
+			setSelectedReviewRating(existingRating);
+			setReviewControlsEnabled(false);
+			submitReviewButton_->setVisible(false);
+			reviewValueLabel_->setText(tr("Submitted: %1 / 5").arg(existingRating, 0, 'f', 1));
+			setReviewMessage(tr("You already submitted a rating for this job."));
+			return;
+		}
+
+		submitReviewButton_->setVisible(true);
+		setReviewControlsEnabled(true);
+		reviewValueLabel_->setText(tr("Selected: %1 / 5").arg(selectedReviewRating_, 0, 'f', 1));
+		setReviewMessage(tr("Click stars to select a rating, then submit.")); });
+}
+
+void JobTrackingPage::setSelectedReviewRating(double rating)
+{
+	if (rating < 1.0)
+		rating = 1.0;
+	if (rating > 5.0)
+		rating = 5.0;
+
+	selectedReviewRating_ = rating;
+	for (int i = 0; i < reviewStarButtons_.size(); ++i)
+	{
+		const double threshold = static_cast<double>(i + 1);
+		reviewStarButtons_[i]->setText(selectedReviewRating_ >= threshold ? QStringLiteral("★") : QStringLiteral("☆"));
+	}
+
+	if (reviewValueLabel_)
+	{
+		reviewValueLabel_->setText(tr("Selected: %1 / 5").arg(selectedReviewRating_, 0, 'f', 1));
+	}
+}
+
+void JobTrackingPage::setReviewControlsEnabled(bool enabled)
+{
+	for (auto *button : reviewStarButtons_)
+	{
+		button->setEnabled(enabled);
+	}
+	if (submitReviewButton_)
+	{
+		submitReviewButton_->setEnabled(enabled);
+	}
+}
+
+void JobTrackingPage::setReviewMessage(const QString &message, bool isError)
+{
+	if (!reviewMessageLabel_)
+		return;
+
+	reviewMessageLabel_->setText(message);
+	reviewMessageLabel_->setStyleSheet(isError ? QStringLiteral("color: #b71c1c;") : QString());
+}
+
+void JobTrackingPage::submitReview()
+{
+	if (reviewRequestInFlight_)
+		return;
+	if (userId_ <= 0 || currentJobId_ <= 0)
+	{
+		setReviewMessage(tr("Unable to submit rating."), true);
+		return;
+	}
+
+	QJsonObject payload;
+	payload["jobId"] = static_cast<qint64>(currentJobId_);
+	payload["rating"] = selectedReviewRating_;
+
+	reviewRequestInFlight_ = true;
+	setReviewControlsEnabled(false);
+	setReviewMessage(tr("Submitting rating..."));
+
+	const JobId requestedJobId = currentJobId_;
+	auto *reply = networkManager_->post(
+				"/reviews",
+				QJsonDocument(payload).toJson(QJsonDocument::Compact));
+
+	connect(reply, &QNetworkReply::finished, this, [this, reply, requestedJobId]()
+					{
+		reply->deleteLater();
+		reviewRequestInFlight_ = false;
+
+		if (requestedJobId != currentJobId_)
+			return;
+
+		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray body = reply->readAll();
+		if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
+		{
+			setReviewControlsEnabled(true);
+			setReviewMessage(extractErrorMessage(body, tr("Failed to submit rating.")), true);
+			return;
+		}
+
+		detailErrorLabel_->setVisible(false);
+		detailStatusLabel_->setText(tr("Rating submitted."));
+		detailStatusLabel_->setVisible(true);
+		refreshReviewSection();
+		loadJobs(); });
 }
 
 void JobTrackingPage::updateProgressTracker(int currentStageInt)

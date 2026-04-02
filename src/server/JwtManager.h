@@ -2,6 +2,7 @@
  * @file JwtManager.h
  * @brief Stateless JWT helpers — token generation, verification, and
  *        secret management via environment variable.
+ * @author Shane Edelstein, Kalan Roye
  */
 #pragma once
 

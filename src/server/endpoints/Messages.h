@@ -1,6 +1,7 @@
 /**
  * @file Messages.h
  * @brief Handler for /messages — chat conversations and messages.
+ * @author Shane Edelstein, Kalan Roye
  */
 #pragma once
 

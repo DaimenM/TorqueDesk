@@ -294,32 +294,6 @@ TEST_F(DatabaseTests, CustomerServiceFindMatchingMechanics) {
     EXPECT_EQ(matches[0].mechanicId, mechanicUserId);
 }
 
-TEST_F(DatabaseTests, CustomerServiceRequestEstimate) {
-    DatabaseManager db;
-
-    UserRecord user = {};
-    user.name = "Mech3";
-    user.email = "mech3@torquedesk.com";
-    user.passwordHash = "pw";
-    user.role = UserRole::MECHANIC;
-    user.phone = "123-456-7890";
-    auto mechanicUserId = db.createUser(user);
-
-    MechanicUpdate update;
-    update.displayName = std::string("Taylor");
-    update.hourlyRate = 120.0;
-    EXPECT_TRUE(db.updateMechanicProfile(mechanicUserId, update));
-
-    RatingEngine rating(db, 30);
-    ProfitabilityEngine profitability(db, 100, 0.13);
-    TestCustomerValidator validator;
-    CustomerService service(&db, rating, profitability, validator);
-
-    auto estimate = service.requestEstimate(mechanicUserId, 1);
-    EXPECT_EQ(estimate.laborCost, 120);
-    EXPECT_EQ(estimate.total, 120);
-}
-
 TEST_F(DatabaseTests, CustomerServiceGetJobStatus) {
     DatabaseManager db;
 
@@ -595,18 +569,6 @@ TEST_F(DatabaseTests, JobNotesViaGetJobStatus) {
     EXPECT_EQ(status.notes[2].text, "Replacing O2 sensor");
     EXPECT_EQ(status.notes[3].type, "completion");
     EXPECT_EQ(status.notes[3].text, "O2 sensor replaced, engine light cleared");
-}
-
-TEST_F(DatabaseTests, CustomerServiceUnsubscribeFromJobUpdates) {
-    DatabaseManager db;
-
-    RatingEngine rating(db, 30);
-    ProfitabilityEngine profitability(db, 100, 0.13);
-    TestCustomerValidator validator;
-    CustomerService service(&db, rating, profitability, validator);
-
-    EXPECT_NO_THROW(service.unsubscribeFromJobUpdates(1));
-    EXPECT_THROW(service.unsubscribeFromJobUpdates(0), std::invalid_argument);
 }
 
 // Story 3: Can see incoming job requests

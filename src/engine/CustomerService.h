@@ -188,13 +188,6 @@ public:
     /// @throws std::invalid_argument If id is invalid.
     /// @throws std::runtime_error If mechanic is missing.
     MechanicDTO viewMechanicProfile(MechanicId mechanicId);
-    /// @brief Get a price estimate from a mechanic for a symptom form.
-    /// @param mechanicId Mechanic user id.
-    /// @param formId Symptom form id.
-    /// @return Price estimate.
-    /// @throws std::invalid_argument If ids are invalid.
-    /// @throws std::runtime_error If mechanic is missing.
-    PriceEstimate requestEstimate(MechanicId mechanicId, SymptomFormId formId);
 
     // ---- Appointments ----
 
@@ -260,28 +253,20 @@ public:
     /// @throws std::invalid_argument If id is invalid.
     /// @throws std::runtime_error If job is missing.
     JobDTO getJobStatus(JobId jobId);
-    /// @brief Unsubscribe from real-time job updates.
-    /// @param subscriptionId Subscription id.
-    /// @throws std::invalid_argument If id is invalid.
-    void unsubscribeFromJobUpdates(SubscriptionId subscriptionId);
 
     // ---- Reviews ----
 
-    /// @brief Submit a review for a completed job.
+    /// @brief Submit a rating-only review for a completed job.
+    /// @param customerId Authenticated customer user id.
     /// @param review Review payload.
     /// @return Created review id.
     /// @throws std::invalid_argument If payload is invalid.
-    ReviewId submitReview(const ReviewCreate &review);
+    ReviewId submitReview(UserId customerId, const ReviewCreate &review);
     /// @brief List all reviews written by a customer.
     /// @param customerId Customer user id.
     /// @return Review DTO list.
     /// @throws std::invalid_argument If id is invalid.
     std::vector<ReviewDTO> listMyReviews(UserId customerId);
-    /// @brief Delete a review by ID.
-    /// @param reviewId Review id.
-    /// @return True if deletion succeeds.
-    /// @throws std::invalid_argument If id is invalid.
-    bool deleteMyReview(ReviewId reviewId);
 };
 
 #endif // CUSTOMERSERVICE_H

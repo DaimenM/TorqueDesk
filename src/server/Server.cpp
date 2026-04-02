@@ -2,6 +2,7 @@
  * @file Server.cpp
  * @brief Server construction (binds acceptor, wires services) and the
  *        accept-loop coroutine.
+ * @author Shane Edelstein, Kalan Roye
  */
 #include "Server.h"
 #include "HttpSession.h"

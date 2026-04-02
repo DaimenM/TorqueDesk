@@ -5,6 +5,8 @@
  */
 #include "RatingEngine.h"
 
+#include <cmath>
+
 RatingEngine::RatingEngine(DatabaseManager& db, int recencyHalfLifeDays)
     : db(db), recencyHalfLifeDays(recencyHalfLifeDays)
 {
@@ -12,12 +14,29 @@ RatingEngine::RatingEngine(DatabaseManager& db, int recencyHalfLifeDays)
 
 int RatingEngine::compute(MechanicID id)
 {
-    // TODO: implement proper rating computation
-    return 0;
+    const double score = getechanicScore(id);
+    return static_cast<int>(std::round(score));
 }
 
 double RatingEngine::getechanicScore(MechanicID id)
 {
-    // TODO: implement proper scoring from reviews
-    return 0.0;
+    if (id <= 0)
+    {
+        return 0.0;
+    }
+
+    auto reviews = db.listReviewsForMechanic(static_cast<MechanicId>(id));
+    if (reviews.empty())
+    {
+        return 0.0;
+    }
+
+    double sum = 0.0;
+    for (const auto &review : reviews)
+    {
+        sum += review.rating;
+    }
+
+    (void)recencyHalfLifeDays;
+    return sum / static_cast<double>(reviews.size());
 }

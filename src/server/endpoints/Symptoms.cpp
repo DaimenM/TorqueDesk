@@ -1,6 +1,7 @@
 /**
  * @file Symptoms.cpp
  * @brief Symptom-form endpoint implementation — get, update, delete.
+ * @author Shane Edelstein, Kalan Roye
  */
 #include "Symptoms.h"
 

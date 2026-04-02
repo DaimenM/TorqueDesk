@@ -71,12 +71,12 @@ MechanicDTO MechanicService::getMechanicProfile(MechanicId mechanicId)
     double avgRating = 0.0;
     if (!reviews.empty())
     {
-        int totalRating = 0;
+        double totalRating = 0.0;
         for (const auto &review : reviews)
         {
             totalRating += review.rating;
         }
-        avgRating = static_cast<double>(totalRating) / reviews.size();
+        avgRating = totalRating / static_cast<double>(reviews.size());
     }
 
     MechanicDTO profile;
@@ -665,8 +665,8 @@ std::vector<ReviewDTO> MechanicService::listMyReviews(MechanicId mechanicId)
         summary.reviewId = review.id;
         summary.mechanicId = review.mechanicId;
         summary.customerId = review.customerId;
+        summary.jobId = review.jobId;
         summary.rating = review.rating;
-        summary.comment = review.comment;
         summary.createdAt = review.createdAt;
 
         // Get customer name

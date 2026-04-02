@@ -2,6 +2,7 @@
  * @file HttpSession.cpp
  * @brief HTTP session loop, handler registration, auth middleware, and
  *        request routing.
+ * @author Shane Edelstein, Kalan Roye
  */
 #include "HttpSession.h"
 #include "http_utils.h"

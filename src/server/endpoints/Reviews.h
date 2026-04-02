@@ -1,12 +1,13 @@
 /**
  * @file Reviews.h
- * @brief Handler for /reviews — create and delete.
+ * @brief Handler for /reviews — create only (reviews are immutable).
+ * @author Shane Edelstein, Kalan Roye
  */
 #pragma once
 
 #include "EndpointHandler.h"
 
-/// @brief Handles requests to /reviews and /reviews/{id}.
+/// @brief Handles requests to /reviews.
 class ReviewsHandler : public EndpointHandler
 {
 public:
@@ -20,8 +21,10 @@ public:
 private:
   // POST /reviews
   net::awaitable<http::response<http::string_body>>
-  createReview(const http::request<http::string_body> &req, unsigned ver, bool ka, ServiceContext &ctx, net::thread_pool &pool);
-  // DELETE /reviews/{id}
-  net::awaitable<http::response<http::string_body>>
-  deleteReview(ReviewId reviewId, unsigned ver, bool ka, ServiceContext &ctx, net::thread_pool &pool);
+  createReview(const http::request<http::string_body> &req,
+               unsigned ver,
+               bool ka,
+               ServiceContext &ctx,
+               net::thread_pool &pool,
+               const std::optional<AuthInfo> &auth);
 };

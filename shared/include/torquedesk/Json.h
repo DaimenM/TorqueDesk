@@ -355,16 +355,15 @@ inline void to_json(json &j, const AppointmentCreate &a)
 
 inline void from_json(const json &j, ReviewCreate &r)
 {
+    j.at("jobId").get_to(r.jobId);
     j.at("rating").get_to(r.rating);
-    if (j.contains("comment"))
-        j.at("comment").get_to(r.comment);
 }
 
 inline void to_json(json &j, const ReviewCreate &r)
 {
     j = json{
-        {"rating", r.rating},
-        {"comment", r.comment}};
+        {"jobId", r.jobId},
+        {"rating", r.rating}};
 }
 
 inline void to_json(json &j, const ReviewDTO &r)
@@ -373,8 +372,8 @@ inline void to_json(json &j, const ReviewDTO &r)
         {"reviewId", r.reviewId},
         {"mechanicId", r.mechanicId},
         {"customerId", r.customerId},
+        {"jobId", r.jobId},
         {"rating", r.rating},
-        {"comment", r.comment},
         {"createdAt", r.createdAt},
         {"customerName", r.customerName}};
 }
@@ -384,8 +383,8 @@ inline void from_json(const json &j, ReviewDTO &r)
     j.at("reviewId").get_to(r.reviewId);
     j.at("mechanicId").get_to(r.mechanicId);
     j.at("customerId").get_to(r.customerId);
+    r.jobId = j.value("jobId", JobId{0});
     j.at("rating").get_to(r.rating);
-    r.comment = j.value("comment", std::string{});
     r.createdAt = j.value("createdAt", std::string{});
     r.customerName = j.value("customerName", std::string{});
 }

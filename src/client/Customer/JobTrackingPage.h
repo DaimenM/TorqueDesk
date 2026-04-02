@@ -65,6 +65,11 @@ private:
 	void handleFormItemClicked(QListWidgetItem *item);
 	void tryOpenAcceptedAppointmentDetail(AppointmentId appointmentId);
 	void showStatus(const QString &message);
+	void refreshReviewSection();
+	void setSelectedReviewRating(double rating);
+	void setReviewControlsEnabled(bool enabled);
+	void setReviewMessage(const QString &message, bool isError = false);
+	void submitReview();
 
 	void showError(const QString &message);
 	QString extractErrorMessage(const QByteArray &body, const QString &fallback) const;
@@ -98,6 +103,11 @@ private:
 	QListWidget *activityLogList_ = nullptr;
 	QLabel *costTotalLabel_ = nullptr;
 	QListWidget *labourItemsList_ = nullptr;
+	QWidget *reviewSection_ = nullptr;
+	QLabel *reviewMessageLabel_ = nullptr;
+	QLabel *reviewValueLabel_ = nullptr;
+	QPushButton *submitReviewButton_ = nullptr;
+	QVector<QPushButton *> reviewStarButtons_;
 
 	QVector<QLabel *> stageCircles_;
 	QVector<QFrame *> stageLines_;
@@ -107,6 +117,8 @@ private:
 	QJsonObject currentJob_;
 	QJsonObject currentAppointment_;
 	int pendingDetailReplies_ = 0;
+	double selectedReviewRating_ = 5.0;
+	bool reviewRequestInFlight_ = false;
 
 	bool pendingStatusFromForms_ = false;
 	AppointmentId pendingStatusAppointmentId_ = -1;
