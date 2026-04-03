@@ -1,0 +1,1631 @@
+classDiagram
+    direction TB
+
+    %% ═══════════════════════════════════════
+    %% SHARED LAYER — Enums
+    %% ═══════════════════════════════════════
+
+    class UserRole {
+        <<enumeration>>
+        CUSTOMER
+        MECHANIC
+    }
+
+    class AppointmentStatus {
+        <<enumeration>>
+        REQUESTED
+        CONFIRMED
+        SCHEDULED
+        IN_PROGRESS
+        CANCELLED
+        COMPLETED
+        RESCHEDULE_PROPOSED
+    }
+
+    class JobStage {
+        <<enumeration>>
+        RECEIVED
+        DIAGNOSTICS
+        PARTS
+        REPAIR
+        QA
+        DONE
+    }
+
+    %% ═══════════════════════════════════════
+    %% SHARED LAYER — DTOs & Value Types
+    %% ═══════════════════════════════════════
+
+    class TimeSlot {
+        <<struct>>
+        +string start
+        +string end
+    }
+
+    class DateRange {
+        <<struct>>
+        +string start
+        +string end
+    }
+
+    class Session {
+        <<struct>>
+        +SessionId sessionId
+        +UserId userId
+        +UserRole role
+        +string createdAt
+        +string expiresAt
+    }
+
+    class AuthResult {
+        <<struct>>
+        +bool success
+        +string message
+        +optional~Session~ session
+        +string token
+    }
+
+    class CustomerCreate {
+        <<struct>>
+        +string fullName
+        +string email
+        +string phone
+        +string passwordHash
+        +string createdAt
+        +UserRole role
+    }
+
+    class CustomerDTO {
+        <<struct>>
+        +UserId userId
+        +string fullName
+        +string email
+        +string phone
+        +string createdAt
+    }
+
+    class CustomerProfileUpdate {
+        <<struct>>
+        +UserId userId
+        +optional~string~ fullName
+        +optional~string~ email
+        +optional~string~ phone
+    }
+
+    class AuthenticatedUserDTO {
+        <<struct>>
+        +UserId userId
+        +UserRole role
+        +string fullName
+        +string email
+    }
+
+    class VehicleCreate {
+        <<struct>>
+        +string vin
+        +string make
+        +string model
+        +int year
+        +int mileage
+    }
+
+    class VehicleDTO {
+        <<struct>>
+        +VehicleId vehicleId
+        +UserId ownerId
+        +string vin
+        +string make
+        +string model
+        +int year
+        +int mileage
+    }
+
+    class SymptomFormCreate {
+        <<struct>>
+        +UserId customerId
+        +VehicleId vehicleId
+        +string description
+        +int severity
+    }
+
+    class SymptomFormDTO {
+        <<struct>>
+        +SymptomFormId formId
+        +UserId customerId
+        +VehicleId vehicleId
+        +string description
+        +int severity
+        +string createdAt
+    }
+
+    class SymptomFormUpdateDTO {
+        <<struct>>
+        +SymptomFormId formId
+        +optional~string~ description
+        +optional~int~ severity
+    }
+
+    class MechanicCreate {
+        <<struct>>
+        +string displayName
+        +string shopName
+        +double hourlyRate
+        +vector~string~ specialties
+    }
+
+    class MechanicDTO {
+        <<struct>>
+        +MechanicId mechanicId
+        +UserId userId
+        +string displayName
+        +string shopName
+        +double hourlyRate
+        +vector~string~ specialties
+        +double averageRating
+        +int reviewCount
+    }
+
+    class MechanicUpdateDTO {
+        <<struct>>
+        +MechanicId mechanicId
+        +optional~string~ displayName
+        +optional~string~ shopName
+        +optional~double~ hourlyRate
+        +optional~vector~string~~ specialties
+    }
+
+    class MechanicMatch {
+        <<struct>>
+        +MechanicId mechanicId
+        +double matchScore
+        +vector~string~ reasons
+    }
+
+    class PriceEstimate {
+        <<struct>>
+        +int laborCost
+        +int partsCost
+        +int tax
+        +int total
+        +string note
+    }
+
+    class AppointmentCreate {
+        <<struct>>
+        +UserId customerId
+        +MechanicId mechanicId
+        +SymptomFormId formId
+        +VehicleId vehicleId
+        +string scheduledAt
+        +string note
+    }
+
+    class AppointmentDTO {
+        <<struct>>
+        +AppointmentId appointmentId
+        +UserId customerId
+        +MechanicId mechanicId
+        +SymptomFormId formId
+        +string customerName
+        +string customerEmail
+        +string customerPhone
+        +string mechanicName
+        +string scheduledAt
+        +AppointmentStatus status
+        +string note
+        +string createdAt
+        +VehicleId vehicleId
+        +string vehicleDescription
+        +string symptoms
+        +int severity
+    }
+
+    class JobNoteDTO {
+        <<struct>>
+        +JobNoteId noteId
+        +string type
+        +string text
+        +string createdAt
+    }
+
+    class LabourItemDTO {
+        <<struct>>
+        +LabourItemId itemId
+        +string description
+        +double hours
+        +double ratePerHour
+        +double subtotal
+        +string createdAt
+    }
+
+    class JobDTO {
+        <<struct>>
+        +JobId jobId
+        +AppointmentId appointmentId
+        +UserId customerId
+        +MechanicId mechanicId
+        +JobStage currentStage
+        +int percentComplete
+        +vector~JobNoteDTO~ notes
+        +string updatedAt
+        +string startedAt
+        +string completedAt
+        +string customerName
+        +string customerEmail
+        +string vehicleDescription
+        +double customerRating
+        +bool hasCustomerRating
+        +bool isBlocked
+        +vector~LabourItemDTO~ labourItems
+        +double totalHours
+        +double totalLabourCost
+    }
+
+    class ReviewCreate {
+        <<struct>>
+        +JobId jobId
+        +double rating
+    }
+
+    class ReviewDTO {
+        <<struct>>
+        +ReviewId reviewId
+        +MechanicId mechanicId
+        +UserId customerId
+        +JobId jobId
+        +double rating
+        +string createdAt
+        +string customerName
+    }
+
+    class ConversationDTO {
+        <<struct>>
+        +ConversationId id
+        +UserId participantId
+        +string participantName
+        +string lastMessage
+        +string lastMessageAt
+    }
+
+    class MessageDTO {
+        <<struct>>
+        +MessageId messageId
+        +UserId senderId
+        +string senderName
+        +string content
+        +bool isOwn
+        +string createdAt
+    }
+
+    class ConversationThreadDTO {
+        <<struct>>
+        +ConversationId conversationId
+        +string participantsName
+        +vector~MessageDTO~ messages
+    }
+
+    class MessageCreate {
+        <<struct>>
+        +string content
+    }
+
+    class ConversationCreate {
+        <<struct>>
+        +UserId recipientId
+        +string content
+    }
+
+    %% ═══════════════════════════════════════
+    %% ENGINE LAYER — Record Types
+    %% ═══════════════════════════════════════
+
+    class UserRecord {
+        <<struct>>
+        +UserId id
+        +string name
+        +string email
+        +string passwordHash
+        +UserRole role
+        +string createdAt
+        +string phone
+    }
+
+    class UserUpdate {
+        <<struct>>
+        +optional~string~ fullname
+        +optional~string~ email
+        +optional~string~ phone
+        +optional~UserRole~ role
+    }
+
+    class VehicleRecord {
+        <<struct>>
+        +VehicleId id
+        +UserId ownerUserId
+        +string vin
+        +string make
+        +string model
+        +int year
+        +int mileage
+    }
+
+    class VehicleUpdate {
+        <<struct>>
+        +optional~string~ vin
+        +optional~string~ make
+        +optional~string~ model
+        +optional~int~ year
+        +optional~int~ mileage
+        +UserId customerId
+    }
+
+    class SymptomFormRecord {
+        <<struct>>
+        +SymptomFormId id
+        +UserId customerId
+        +VehicleId vehicleId
+        +string description
+        +int severity
+        +string createdAt
+    }
+
+    class SymptomFormUpdate {
+        <<struct>>
+        +optional~string~ description
+        +optional~int~ severity
+    }
+
+    class MechanicRecord {
+        <<struct>>
+        +MechanicId id
+        +UserId userId
+        +string displayName
+        +string shopName
+        +double hourlyRate
+        +vector~string~ specialties
+    }
+
+    class MechanicUpdate {
+        <<struct>>
+        +optional~string~ displayName
+        +optional~string~ shopName
+        +optional~double~ hourlyRate
+        +optional~vector~string~~ specialties
+    }
+
+    class AppointmentRecord {
+        <<struct>>
+        +UserId customerId
+        +MechanicId mechanicId
+        +string scheduledAt
+        +AppointmentStatus status
+        +string note
+        +AppointmentId appointmentId
+        +VehicleId vehicleId
+        +string createdAt
+        +string symptomForm
+        +SymptomFormId symptomFormId
+    }
+
+    class JobRecord {
+        <<struct>>
+        +JobId id
+        +AppointmentId appointmentId
+        +MechanicId mechanicId
+        +UserId customerId
+        +VehicleId vehicleId
+        +JobStage stage
+        +int percentComplete
+        +string updatedAt
+        +string startedAt
+        +string completedAt
+    }
+
+    class JobNoteRecord {
+        <<struct>>
+        +JobNoteId id
+        +JobId jobId
+        +string type
+        +string text
+        +string createdAt
+    }
+
+    class LabourItemRecord {
+        <<struct>>
+        +LabourItemId id
+        +JobId jobId
+        +string description
+        +double hours
+        +double ratePerHour
+        +double subtotal
+        +string createdAt
+    }
+
+    class ReviewRecord {
+        <<struct>>
+        +ReviewId id
+        +JobId jobId
+        +UserId customerId
+        +MechanicId mechanicId
+        +double rating
+        +string createdAt
+    }
+
+    class MechanicSearchFilter {
+        <<struct>>
+        +optional~string~ specialty
+        +optional~double~ maxDistanceKm
+    }
+
+    class ConversationRecord {
+        <<struct>>
+        +ConversationId id
+        +UserId participantA
+        +UserId participantB
+        +string createdAt
+    }
+
+    class MessageRecord {
+        <<struct>>
+        +MessageId id
+        +ConversationId conversationId
+        +UserId senderId
+        +string content
+        +string createdAt
+    }
+
+    %% ═══════════════════════════════════════
+    %% ENGINE LAYER — Services
+    %% ═══════════════════════════════════════
+
+    class DatabaseManager {
+        -SQLite_Database db
+        -string lastError_
+        -bool inTx_
+        +DatabaseManager()
+        +~DatabaseManager()
+        +getLastError() string
+        +seedIfEmpty() void
+        +beginTransaction() void
+        +commit() void
+        +rollback() void
+        +inTransaction() bool
+        +getUserCount() int
+        +verifyLogin(email: string, password: string) bool
+        +emailExists(email: string) bool
+        +resetDatabase() void
+        +createUser(user: UserRecord) UserId
+        +updateUser(userId: UserId, updates: UserUpdate) bool
+        +updatePasswordHash(userId: UserId, newHash: string) bool
+        +deleteUser(userId: UserId) bool
+        +getUserRecordById(id: UserId) optional~UserRecord~
+        +getUserRecordByEmail(email: string) optional~UserRecord~
+        +createVehicle(ownerUserId: UserId, vehicle: VehicleRecord) VehicleId
+        +getVehicleById(vehicleId: VehicleId) optional~VehicleRecord~
+        +listVehiclesForUser(ownerUserId: UserId) vector~VehicleRecord~
+        +updateVehicle(vehicleId: VehicleId, updates: VehicleUpdate) bool
+        +deleteVehicle(vehicleId: VehicleId) bool
+        +validateVehicleOwnership(ownerUserId: UserId, vehicleId: VehicleId) bool
+        +createSymptomForm(form: SymptomFormRecord) SymptomFormId
+        +getSymptomFormById(formId: SymptomFormId) optional~SymptomFormRecord~
+        +listSymptomFormsForCustomer(customerId: UserId) vector~SymptomFormRecord~
+        +updateSymptomForm(formId: SymptomFormId, updates: SymptomFormUpdate) bool
+        +deleteSymptomForm(formId: SymptomFormId) bool
+        +validateFormOwnership(formId: SymptomFormId, customerId: UserId) bool
+        +getMechanicByUserId(userId: UserId) optional~MechanicRecord~
+        +getMechanicByEmail(email: string) optional~MechanicRecord~
+        +searchMechanics(filters: MechanicSearchFilter) vector~MechanicRecord~
+        +updateMechanicProfile(mechanicId: MechanicId, updates: MechanicUpdate) bool
+        +addFavoriteMechanic(customerId: UserId, mechanicId: MechanicId) bool
+        +removeFavoriteMechanic(customerId: UserId, mechanicId: MechanicId) bool
+        +listFavoriteMechanics(customerId: UserId) vector~MechanicId~
+        +isFavoriteMechanic(customerId: UserId, mechanicId: MechanicId) bool
+        +createAppointment(req: AppointmentRecord) AppointmentId
+        +getAppointmentById(appointmentId: AppointmentId) optional~AppointmentRecord~
+        +listAppointmentsForCustomer(customerId: UserId) vector~AppointmentRecord~
+        +listAppointmentsForMechanic(mechanicId: MechanicId) vector~AppointmentRecord~
+        +updateAppointmentStatus(appointmentId: AppointmentId, status: AppointmentStatus) bool
+        +updateAppointmentScheduledAt(appointmentId: AppointmentId, newScheduledAt: string) bool
+        +rescheduleAppointment(appointmentId: AppointmentId, newScheduledAt: string, note: string) bool
+        +cancelAppointment(appointmentId: AppointmentId, reason: string) bool
+        +createJobFromAppointment(appointmentId: AppointmentId) JobId
+        +getJobById(jobId: JobId) optional~JobRecord~
+        +listOpenJobsForMechanic(mechanicId: MechanicId) vector~JobRecord~
+        +listCompletedJobsForMechanic(mechanicId: MechanicId) vector~JobRecord~
+        +getMonthlyEarningsForMechanic(mechanicId: MechanicId) double
+        +listJobsForCustomer(customerId: UserId) vector~JobRecord~
+        +updateJobStage(jobId: JobId, stage: JobStage, percentComplete: int) bool
+        +markJobComplete(jobId: JobId) bool
+        +addJobNote(jobId: JobId, type: string, text: string) JobNoteId
+        +listJobNotes(jobId: JobId) vector~JobNoteRecord~
+        +addLabourItem(jobId: JobId, description: string, hours: double, ratePerHour: double) LabourItemId
+        +listLabourItems(jobId: JobId) vector~LabourItemRecord~
+        +deleteLabourItem(itemId: LabourItemId) bool
+        +createReview(review: ReviewRecord) ReviewId
+        +listReviewsForMechanic(mechanicId: MechanicId) vector~ReviewRecord~
+        +listReviewsForCustomer(customerId: UserId) vector~ReviewRecord~
+        +hasReviewForJob(jobId: JobId) bool
+        +deleteReview(reviewId: ReviewId) bool
+        +createConversation(participantA: UserId, participantB: UserId) ConversationId
+        +findConversation(userA: UserId, userB: UserId) optional~ConversationRecord~
+        +getConversationById(id: ConversationId) optional~ConversationRecord~
+        +listConversationsForUser(userId: UserId) vector~ConversationRecord~
+        +createMessage(conversationId: ConversationId, senderId: UserId, content: string) MessageId
+        +listMessagesForConversation(conversationId: ConversationId) vector~MessageRecord~
+        +getLastMessage(conversationId: ConversationId) optional~MessageRecord~
+    }
+
+    class RatingEngine {
+        -DatabaseManager~ db
+        +RatingEngine(db: DatabaseManager)
+        +compute(id: MechanicId) int
+        +getMechanicScore(id: MechanicId) double
+    }
+
+    class AuthService {
+        -DatabaseManager~ db_
+        +AuthService(db: DatabaseManager)
+        +hashPassword(plaintext: string) string
+        +verifyPassword(plaintext: string, hash: string) bool
+        +registerUser(fullName: string, email: string, phone: string, plaintextPassword: string, role: UserRole) AuthenticatedUserDTO
+        +loginUser(email: string, plaintextPassword: string) optional~AuthenticatedUserDTO~
+    }
+
+    class CustomerValidator {
+        <<abstract>>
+        +~CustomerValidator()*
+        +validateCustomerProfile(profile: CustomerCreate)* bool
+        +validateVehicle(vehicle: VehicleCreate)* bool
+        +validateSymptomForm(form: SymptomFormCreate)* bool
+        +validateReview(review: ReviewCreate)* bool
+        +validateAppointment(appointment: AppointmentCreate)* bool
+    }
+
+    class DefaultCustomerValidator {
+        +validateCustomerProfile(profile: CustomerCreate) bool
+        +validateVehicle(vehicle: VehicleCreate) bool
+        +validateSymptomForm(form: SymptomFormCreate) bool
+        +validateReview(review: ReviewCreate) bool
+        +validateAppointment(appointment: AppointmentCreate) bool
+        +validateName(name: string) bool
+        +validateEmail(email: string) bool
+        +validatePhoneNumber(number: string) bool
+    }
+
+    class CustomerService {
+        -DatabaseManager* db
+        -RatingEngine~ ratingEngine
+        -CustomerValidator~ validator
+        +CustomerService(db: DatabaseManager*, ratingEngine: RatingEngine, validator: CustomerValidator)
+        +createCustomerProfile(profile: CustomerCreate) AuthenticatedUserDTO
+        +getCustomerProfile(customerId: UserId) CustomerDTO
+        +updateCustomerProfile(userId: UserId, update: CustomerProfileUpdate) bool
+        +deleteCustomerProfile(customerId: UserId) bool
+        +updateCustomerPasswordHash(customerId: UserId, newHash: string) bool
+        +addVehicle(customerId: UserId, vehicle: VehicleCreate) VehicleId
+        +getVehicle(vehicleId: VehicleId) VehicleDTO
+        +listVehicles(customerId: UserId) vector~VehicleDTO~
+        +updateVehicle(vehicleId: VehicleId, updates: VehicleUpdate) bool
+        +removeVehicle(vehicleId: VehicleId) bool
+        +validateVehicle(customerId: UserId, vehicleId: VehicleId) bool
+        +createSymptomForm(form: SymptomFormCreate) SymptomFormId
+        +getSymptomForm(formId: SymptomFormId) SymptomFormDTO
+        +listSymptomForms(customerId: UserId) vector~SymptomFormDTO~
+        +updateSymptomForm(formId: SymptomFormId, updates: SymptomFormUpdate) bool
+        +deleteSymptomForm(formId: SymptomFormId) bool
+        +findMatchingMechanics(customerId: UserId, formId: SymptomFormId) vector~MechanicMatch~
+        +viewMechanicProfile(mechanicId: MechanicId) MechanicDTO
+        +addFavoriteMechanic(customerId: UserId, mechanicId: MechanicId) bool
+        +removeFavoriteMechanic(customerId: UserId, mechanicId: MechanicId) bool
+        +listFavoriteMechanics(customerId: UserId) vector~MechanicId~
+        +requestAppointment(appointment: AppointmentCreate) AppointmentId
+        +confirmAppointment(appointmentId: AppointmentId) bool
+        +cancelAppointment(appointmentId: AppointmentId, reason: string) bool
+        +listAppointments(customerId: UserId) vector~AppointmentDTO~
+        +getAppointment(appointmentId: AppointmentId) AppointmentDTO
+        +applyAppointmentTransition(appointmentId: AppointmentId, actorUserId: UserId, actorRole: UserRole, targetStatus: AppointmentStatus, scheduledAt: optional~string~, cancellationReason: optional~string~) bool
+        +updateAppointmentStatus(appointmentId: AppointmentId, status: AppointmentStatus) bool
+        +listJobs(customerId: UserId) vector~JobDTO~
+        +getJobStatus(jobId: JobId) JobDTO
+        +submitReview(customerId: UserId, review: ReviewCreate) ReviewId
+        +listMyReviews(customerId: UserId) vector~ReviewDTO~
+        -userExists(userId: UserId) bool
+        -vehicleExists(vehicleId: VehicleId) bool
+        -validateVehicleOwnership(customerId: UserId, vehicleId: VehicleId) bool
+        -validateFormOwnership(customerId: UserId, formId: SymptomFormId) bool
+        -canReviewJob(customerId: UserId, jobId: JobId) bool
+        -loadCandidateMechanics(form: SymptomFormDTO, filters: MechanicSearchFilter) vector~MechanicRecord~
+        -scoreAndRank(candidates: vector~MechanicRecord~, form: SymptomFormDTO) vector~MechanicMatch~
+        -formExists(formId: SymptomFormId) bool
+        -hashPassword(plaintext: string) string
+    }
+
+    class MechanicService {
+        -DatabaseManager~ db
+        +MechanicService(db: DatabaseManager)
+        +~MechanicService()
+        +createMechanicProfile(userId: UserId, profile: MechanicCreate) MechanicId
+        +getMechanicProfile(mechanicId: MechanicId) MechanicDTO
+        +updateMechanicProfile(mechanicId: MechanicId, updates: MechanicUpdateDTO) bool
+        +listIncomingRequests(mechanicId: MechanicId) vector~AppointmentDTO~
+        +AcceptAppointment(appointmentId: AppointmentId) bool
+        +declineAppointment(appointmentId: AppointmentId, note: string) bool
+        +RescheduleAppointment(appointmentId: AppointmentId, proposedSlot: TimeSlot, note: string) bool
+        +listAppointments(mechanicId: MechanicId, dateRange: DateRange) vector~AppointmentDTO~
+        +getAppointmentDetails(appointmentId: AppointmentId) AppointmentDTO
+        +startJobFromAppointment(mechanicId: MechanicId, appointmentId: AppointmentId) JobId
+        +listOpenJobs(mechanicId: MechanicId) vector~JobDTO~
+        +listCompletedJobs(mechanicId: MechanicId) vector~JobDTO~
+        +getMonthlyEarnings(mechanicId: MechanicId) double
+        +getJob(jobId: JobId) JobDTO
+        +updateJobStage(mechanicId: MechanicId, jobId: JobId, stage: JobStage, percentCompleted: int, note: string) bool
+        +markJobBlocked(mechanicId: MechanicId, jobId: JobId, reasoning: string) bool
+        +markJobComplete(mechanicId: MechanicId, jobId: JobId, completionSum: string) bool
+        +addJobNote(mechanicId: MechanicId, jobId: JobId, text: string) JobNoteId
+        +listJobNotes(jobId: JobId) vector~JobNoteDTO~
+        +addLabourItem(mechanicId: MechanicId, jobId: JobId, description: string, hours: double, ratePerHour: double) LabourItemId
+        +listLabourItems(jobId: JobId) vector~LabourItemDTO~
+        +deleteLabourItem(mechanicId: MechanicId, jobId: JobId, itemId: LabourItemId) bool
+        +listMyReviews(mechanicId: MechanicId) vector~ReviewDTO~
+        +searchMechanics(filters: MechanicSearchFilter) vector~MechanicDTO~
+        -validateMechanicOwnAppointment(mechanicId: MechanicId, appointmentId: AppointmentId) void
+        -validateMechanicOwnsJob(mechanicId: MechanicId, jobId: JobId) void
+        -buildDefaultStages() vector~JobStage~
+    }
+
+    class ChatService_Engine {
+        -DatabaseManager* db_
+        +ChatService(db: DatabaseManager*)
+        +listConversations(userId: UserId) vector~ConversationDTO~
+        +getThread(conversationId: ConversationId, requestingUserId: UserId) ConversationThreadDTO
+        +sendMessage(conversationId: ConversationId, senderId: UserId, content: string) MessageId
+        +startConversation(senderId: UserId, recipientId: UserId, content: string) ConversationId
+        +isParticipant(conversationId: ConversationId, userId: UserId) bool
+    }
+
+    %% ═══════════════════════════════════════
+    %% SERVER LAYER
+    %% ═══════════════════════════════════════
+
+    class AuthInfo {
+        <<struct>>
+        +UserId userId
+        +UserRole role
+    }
+
+    class ServiceContext {
+        <<struct>>
+        +DatabaseManager~ db
+        +CustomerService~ customerService
+        +MechanicService~ mechanicService
+        +AuthService~ authService
+        +ChatService~ chatService
+    }
+
+    class Server {
+        -DatabaseManager db_
+        -thread_pool pool_
+        -RatingEngine ratingEngine_
+        -DefaultCustomerValidator validator_
+        -CustomerService customerService_
+        -MechanicService mechanicService_
+        -AuthService authService_
+        -ChatService chatService_
+        -ServiceContext ctx_
+        +Server(io_context: io_context, port: short)
+        -do_listen(acceptor: tcp_acceptor) awaitable~void~
+    }
+
+    class HttpSession {
+        -tcp_socket socket_
+        -flat_buffer buffer_
+        -ServiceContext~ ctx_
+        -thread_pool~ pool_
+        -map~string_unique_ptr~EndpointHandler~~ handlers_
+        +HttpSession(socket: tcp_socket, ctx: ServiceContext, pool: thread_pool)
+        +run() awaitable~void~
+        -route_request(req: http_request) awaitable~response~
+        -register_handlers() void
+    }
+
+    class EndpointHandler {
+        <<abstract>>
+        +~EndpointHandler()*
+        +handle(req: http_request, path_parts: vector~string~, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~)* awaitable~response~
+    }
+
+    class CustomersHandler {
+        +handle(req: http_request, path_parts: vector~string~, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -registerUser(req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -loginUser(req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -logoutUser(ver: unsigned, ka: bool) awaitable~response~
+        -getUser(userId: UserId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -updateUser(userId: UserId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -deleteUser(userId: UserId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -updatePassword(userId: UserId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getVehiclesForUser(userId: UserId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -addVehicleForUser(userId: UserId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getSymptomFormsForUser(userId: UserId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getAppointmentsForUser(userId: UserId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getJobsForUser(userId: UserId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getReviewsByUser(userId: UserId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getFavoriteMechanics(userId: UserId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -addFavoriteMechanic(userId: UserId, mechanicId: MechanicId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -removeFavoriteMechanic(userId: UserId, mechanicId: MechanicId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+    }
+
+    class MechanicsHandler {
+        +handle(req: http_request, path_parts: vector~string~, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -search(ver: unsigned, ka: bool, req: http_request, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getProfile(id: MechanicId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -updateProfile(id: MechanicId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -listOpenJobs(id: MechanicId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -listCompletedJobs(id: MechanicId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -listMechanicAppts(id: MechanicId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -listMechanicReviews(id: MechanicId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -getMonthlyEarnings(id: MechanicId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+    }
+
+    class AppointmentsHandler {
+        +handle(req: http_request, path_parts: vector~string~, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -createAppointment(req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getAppointmentById(id: AppointmentId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -updateAppointmentStatus(id: AppointmentId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+    }
+
+    class JobsHandler {
+        +handle(req: http_request, path_parts: vector~string~, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -getJob(id: JobId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -updateStage(id: JobId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -completeJob(id: JobId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getJobNotes(id: JobId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -addJobNote(id: JobId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getLabourItems(id: JobId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -addLabourItem(id: JobId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -deleteLabourItem(id: JobId, itemId: LabourItemId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+    }
+
+    class ReviewsHandler {
+        +handle(req: http_request, path_parts: vector~string~, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -createReview(req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+    }
+
+    class SymptomsHandler {
+        +handle(req: http_request, path_parts: vector~string~, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -getForm(formId: SymptomFormId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -updateForm(formId: SymptomFormId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -deleteForm(formId: SymptomFormId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+    }
+
+    class VehiclesHandler {
+        +handle(req: http_request, path_parts: vector~string~, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -getVehicle(id: VehicleId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -updateVehicle(id: VehicleId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool, requesterUserId: UserId) awaitable~response~
+        -deleteVehicle(id: VehicleId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool, requesterUserId: UserId) awaitable~response~
+        -createSymptomForm(vehicleId: VehicleId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+    }
+
+    class MessagesHandler {
+        +handle(req: http_request, path_parts: vector~string~, ctx: ServiceContext, pool: thread_pool, auth: optional~AuthInfo~) awaitable~response~
+        -listConversations(userId: UserId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -startConversation(userId: UserId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -getThread(id: ConversationId, userId: UserId, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+        -sendMessage(id: ConversationId, userId: UserId, req: http_request, ver: unsigned, ka: bool, ctx: ServiceContext, pool: thread_pool) awaitable~response~
+    }
+
+    %% ═══════════════════════════════════════
+    %% CLIENT LAYER — Network & Services
+    %% ═══════════════════════════════════════
+
+    class TorqueNetworkManager {
+        -QNetworkAccessManager* manager
+        -QString baseUrl
+        -QString authToken
+        +TorqueNetworkManager(parent: QWidget*)
+        +setAuthToken(token: QString) void
+        +clearAuthToken() void
+        +get(endpoint: QString) QNetworkReply*
+        +post(endpoint: QString, body: QByteArray) QNetworkReply*
+        +put(endpoint: QString, body: QByteArray) QNetworkReply*
+        +patch(endpoint: QString, body: QByteArray) QNetworkReply*
+        +deleteResource(endpoint: QString) QNetworkReply*
+        +globalErrorOccurred(statusCode: int, message: QString) signal
+        -onReplyFinished(reply: QNetworkReply*) slot
+        -createRequest(endpoint: QString) QNetworkRequest
+    }
+
+    class Client_AuthService {
+        -TorqueNetworkManager* network
+        +Client_AuthService(networkManager: TorqueNetworkManager*, parent: QObject*)
+        +registerAccount(fullName: string, email: string, phone: string, password: string, isMechanic: bool, shopName: string, hourlyRate: string, specialties: string) void
+        +login(email: string, password: string) void
+        +registerSuccessful(result: AuthResult) signal
+        +registerFailed(errorMessage: QString) signal
+        +loginSuccessful(result: AuthResult) signal
+        +loginFailed(errorMessage: QString) signal
+        -onRegisterFinished() slot
+        -onLoginFinished() slot
+    }
+
+    class Client_CustomerService {
+        -TorqueNetworkManager* m_network
+        -QString m_pendingAppointmentStatus
+        -MechanicId m_pendingFavoriteMechanicId
+        +Client_CustomerService(network: TorqueNetworkManager*, parent: QObject*)
+        +loadVehicles(userId: UserId) void
+        +addVehicle(userId: UserId, body: QJsonObject) void
+        +updateVehicle(vehicleId: VehicleId, body: QJsonObject) void
+        +deleteVehicle(vehicleId: VehicleId) void
+        +loadSymptomForms(userId: UserId) void
+        +createSymptomForm(vehicleId: VehicleId, body: QJsonObject) void
+        +updateSymptomForm(formId: SymptomFormId, body: QJsonObject) void
+        +deleteSymptomForm(formId: SymptomFormId) void
+        +searchMechanics(specialty: QString) void
+        +loadFavorites(userId: UserId) void
+        +addFavorite(userId: UserId, mechanicId: MechanicId) void
+        +removeFavorite(userId: UserId, mechanicId: MechanicId) void
+        +loadAppointments(userId: UserId) void
+        +bookAppointment(body: QJsonObject) void
+        +updateAppointmentStatus(appointment: QJsonObject, nextStatus: QString) void
+        +vehiclesLoaded(vehicles: QJsonArray) signal
+        +vehicleAdded() signal
+        +vehicleUpdated() signal
+        +vehicleDeleted() signal
+        +symptomFormsLoaded(forms: QJsonArray) signal
+        +symptomFormCreated(form: QJsonObject) signal
+        +symptomFormUpdated() signal
+        +symptomFormDeleted() signal
+        +mechanicsLoaded(mechanics: QJsonArray) signal
+        +favoritesLoaded(favorites: QJsonArray) signal
+        +favoriteAdded(mechanicId: MechanicId) signal
+        +favoriteRemoved(mechanicId: MechanicId) signal
+        +appointmentsLoaded(appointments: QJsonArray) signal
+        +appointmentBooked(appointment: QJsonObject) signal
+        +appointmentStatusUpdated(nextStatus: QString) signal
+        +appointmentStatusUpdateFailed(message: QString) signal
+        +errorOccurred(message: QString) signal
+        -onLoadVehiclesReply() slot
+        -onAddVehicleReply() slot
+        -onUpdateVehicleReply() slot
+        -onDeleteVehicleReply() slot
+        -onLoadSymptomFormsReply() slot
+        -onCreateSymptomFormReply() slot
+        -onUpdateSymptomFormReply() slot
+        -onDeleteSymptomFormReply() slot
+        -onSearchMechanicsReply() slot
+        -onLoadFavoritesReply() slot
+        -onAddFavoriteReply() slot
+        -onRemoveFavoriteReply() slot
+        -onLoadAppointmentsReply() slot
+        -onBookAppointmentReply() slot
+        -onUpdateAppointmentStatusReply() slot
+    }
+
+    class Client_MechanicService {
+        -TorqueNetworkManager* m_network
+        +Client_MechanicService(network: TorqueNetworkManager*, parent: QObject*)
+        +loadAppointments(mechanicId: UserId) void
+        +acceptAppointment(appointmentId: QString, customerId: UserId, mechanicId: UserId) void
+        +declineAppointment(appointmentId: QString, customerId: UserId, mechanicId: UserId) void
+        +proposeAppointmentTime(appointmentId: QString, customerId: UserId, mechanicId: UserId, scheduledAt: QString, note: QString) void
+        +loadJobs(mechanicId: UserId) void
+        +loadCompletedJobs(mechanicId: UserId) void
+        +loadJobDetail(jobId: JobId) void
+        +updateJobStage(jobId: JobId, mechanicId: UserId, stage: JobStage, percentComplete: int, note: QString) void
+        +completeJob(jobId: JobId, mechanicId: UserId, note: QString) void
+        +addNote(jobId: JobId, mechanicId: UserId, text: QString) void
+        +addLabourItem(jobId: JobId, mechanicId: UserId, description: QString, hours: double, ratePerHour: double) void
+        +appointmentsLoaded(appointments: QJsonArray) signal
+        +appointmentAccepted() signal
+        +appointmentDeclined() signal
+        +appointmentRescheduleProposed() signal
+        +jobsLoaded(jobs: QJsonArray) signal
+        +completedJobsLoaded(jobs: QJsonArray) signal
+        +jobLoaded(job: QJsonObject) signal
+        +stageUpdated() signal
+        +jobCompleted() signal
+        +noteAdded() signal
+        +labourItemAdded() signal
+        +errorOccurred(message: QString) signal
+        -onLoadAppointmentsReply() slot
+        -onAcceptAppointmentReply() slot
+        -onDeclineAppointmentReply() slot
+        -onProposeAppointmentReply() slot
+        -onLoadJobsReply() slot
+        -onLoadCompletedJobsReply() slot
+        -onLoadJobDetailReply() slot
+        -onUpdateJobStageReply() slot
+        -onCompleteJobReply() slot
+        -onAddNoteReply() slot
+        -onAddLabourItemReply() slot
+    }
+
+    class Client_ChatService {
+        -TorqueNetworkManager* m_network
+        +Client_ChatService(network: TorqueNetworkManager*, parent: QObject*)
+        +loadConversations() void
+        +loadThread(conversationId: QString) void
+        +sendMessage(conversationId: QString, content: QString) void
+        +startConversation(recipientId: int, content: QString) void
+        +conversationsLoaded(conversations: QJsonArray) signal
+        +threadLoaded(thread: QJsonObject) signal
+        +messageSent() signal
+        +conversationStarted(conversationId: int) signal
+        +errorOccurred(message: QString) signal
+        -onConversationsReply() slot
+        -onThreadReply() slot
+        -onSendReply() slot
+        -onStartConversationReply() slot
+    }
+
+    %% ═══════════════════════════════════════
+    %% CLIENT LAYER — Pages
+    %% ═══════════════════════════════════════
+
+    class MainWindow {
+        -QStackedWidget* stack
+        -LandingPage* landingPage
+        -SignUpPage* signUpPage
+        -LoginPage* loginPage
+        -PasswordResetPage* passwordResetPage
+        -HomePage* homePage
+        -MessagesPage* messagesPage
+        -ProfilePage* profilePage
+        -MechanicDashboardPage* mechanicDashboardPage
+        -SymptomFormPage* symptomFormPage
+        -MechanicSearchPage* mechanicSearchPage
+        -BookAppointmentPage* bookAppointmentPage
+        -MyVehiclesPage* myVehiclesPage
+        -JobTrackingPage* jobTrackingPage
+        -TorqueNetworkManager* networkManager
+        -AuthService* authService
+        -ChatService* chatService
+        -CustomerService* customerService
+        -MechanicService* mechanicService
+        -UserId currentUserId_
+        -UserRole currentUserRole_
+        -SymptomFormId pendingFormId_
+        -VehicleId pendingVehicleId_
+        +MainWindow(parent: QWidget*)
+        +~MainWindow()
+        -showLandingPage() void
+        -showSignUpPage() void
+        -showLoginPage() void
+        -showPasswordResetPage() void
+        -showPostLoginPage() void
+        -showMessagesPage() void
+        -showEditProfilePage() void
+        -showMechanicDashboard() void
+        -showSymptomFormPage() void
+        -showMechanicSearchPage(formId: SymptomFormId, vehicleId: VehicleId) void
+        -showBookAppointmentPage(mechanic: MechanicDTO) void
+        -showVehiclesPage() void
+        -showJobTrackingPage() void
+        -handleSignUpSubmitted(data: SignUpData) slot
+        -handleLoginSubmitted(email: QString, password: QString) slot
+        -handleRegisterSuccess(result: AuthResult) slot
+        -handleLoginSuccess(result: AuthResult) slot
+        -handleLogoutRequested() slot
+        -handleGlobalError(statusCode: int, message: QString) slot
+        -resetPasswordSubmitted(oldPassword: QString, newPassword: QString) slot
+    }
+
+    class SignUpData {
+        <<struct>>
+        +QString fname
+        +QString lname
+        +QString email
+        +QString phone
+        +QString userType
+        +QString password
+        +QString confirmPassword
+        +QString shopName
+        +QString hourlyRate
+        +QString specialties
+    }
+
+    class LandingPage {
+        -QLabel* m_titleLabel
+        -QLabel* m_taglineLabel
+        -QLabel* m_descriptionLabel
+        -QPushButton* m_loginButton
+        -QPushButton* m_signupButton
+        +LandingPage(parent: QWidget*)
+        +~LandingPage()
+        +loginRequested() signal
+        +signUpRequested() signal
+    }
+
+    class LoginPage {
+        -QLabel* title
+        -QLabel* error
+        -QLineEdit* email
+        -QLineEdit* password
+        -QPushButton* loginButton
+        -QPushButton* backButton
+        -QPushButton* forgotPasswordButton
+        +LoginPage(parent: QWidget*)
+        +~LoginPage()
+        +showErrorMessages(message: QString) void
+        +clearForm() void
+        +loginSubmitted(email: QString, password: QString) signal
+        +backRequested() signal
+        +passwordResetRequested() signal
+    }
+
+    class SignUpPage {
+        -QLabel* m_titleLabel
+        -QLabel* m_errorLabel
+        -QLineEdit* m_fnameEdit
+        -QLineEdit* m_lnameEdit
+        -QLineEdit* m_emailEdit
+        -QLineEdit* m_phoneEdit
+        -QComboBox* m_userType
+        -QLineEdit* m_passwordEdit
+        -QLineEdit* m_confirmPasswordEdit
+        -QCheckBox* m_privacyAgreement
+        -QWidget* m_mechanicSection
+        -QLineEdit* m_shopNameEdit
+        -QLineEdit* m_hourlyRateEdit
+        -QLineEdit* m_specialtiesEdit
+        -QPushButton* signUpButton
+        -QPushButton* backButton
+        +SignUpPage(parent: QWidget*)
+        +~SignUpPage()
+        +setErrorMessage(message: QString) void
+        +clearForm() void
+        +signUpSubmitted(data: SignUpData) signal
+        +backRequested() signal
+        -onUserTypeChanged(idx: int) slot
+    }
+
+    class HomePage {
+        -QLabel* titleLabel
+        -QPushButton* findMechanicButton
+        -QPushButton* jobDoneButton
+        -QPushButton* messagesButton
+        -QPushButton* vehiclesButton
+        -QPushButton* logoutButton
+        -QPushButton* profileButton
+        +HomePage(parent: QWidget*)
+        +~HomePage()
+        +setTitle(title: QString) void
+        +findMechanicRequested() signal
+        +jobDoneRequested() signal
+        +messagesRequested() signal
+        +vehiclesRequested() signal
+        +logoutRequested() signal
+        +profileViewRequested() signal
+    }
+
+    class PasswordResetPage {
+        -QLineEdit* oldPasswordEdit
+        -QLineEdit* newPasswordEdit
+        -QPushButton* resetButton
+        -QPushButton* backButton
+        +PasswordResetPage(parent: QWidget*)
+        +backRequested() signal
+        +passwordResetSubmitted(oldPassword: QString, newPassword: QString) signal
+        -onResetButtonClicked() slot
+        -onBackButtonClicked() slot
+    }
+
+    class ProfilePage {
+        -TorqueNetworkManager* m_network
+        -UserId m_userId
+        -UserRole m_userRole
+        -QStackedWidget* m_stack
+        -QWidget* m_overviewPage
+        -EditProfilePage* m_editProfilePage
+        -QLabel* m_errorLabel
+        -QLabel* m_fullNameValue
+        -QLabel* m_emailValue
+        -QLabel* m_phoneValue
+        -QWidget* m_mechanicSection
+        -QLabel* m_shopNameValue
+        -QLabel* m_hourlyRateValue
+        -QLabel* m_specialtiesValue
+        -QLabel* m_monthlyEarningsValue
+        -QPushButton* m_editButton
+        -QPushButton* m_backButton
+        +ProfilePage(network: TorqueNetworkManager*, parent: QWidget*)
+        +~ProfilePage()
+        +setCurrentUser(userId: UserId, role: UserRole) void
+        +loadProfile() void
+        +backRequested() signal
+        -onProfileLoaded() slot
+        -onMechanicLoaded() slot
+        -onMonthlyEarningsLoaded() slot
+        -showOverview() void
+        -showEditProfile() void
+        -fetchOverviewData() void
+    }
+
+    class EditProfilePage {
+        -TorqueNetworkManager* m_network
+        -UserId m_userId
+        -QString m_role
+        -QString m_mechanicId
+        -QLineEdit* m_firstNameEdit
+        -QLineEdit* m_lastNameEdit
+        -QLineEdit* m_emailEdit
+        -QLineEdit* m_phoneEdit
+        -QWidget* m_mechanicSection
+        -QLineEdit* m_shopNameEdit
+        -QLineEdit* m_hourlyRateEdit
+        -QLineEdit* m_specialtiesEdit
+        -QLabel* m_errorLabel
+        -QLabel* m_statusLabel
+        -QPushButton* m_saveButton
+        -QPushButton* m_backButton
+        -int m_pendingSaveReplies
+        -bool m_saveHadError
+        -bool m_saveInProgress
+        +EditProfilePage(network: TorqueNetworkManager*, parent: QWidget*)
+        +~EditProfilePage()
+        +setCurrentUser(userId: UserId, role: UserRole) void
+        +loadProfile() void
+        +clearForm() void
+        +saveSucceeded() signal
+        +backRequested() signal
+        -onLoadReply() slot
+        -onSaveReply() slot
+        -onMechanicLoadReply() slot
+        -onMechanicSaveReply() slot
+        -onSaveClicked() slot
+        -buildUI() void
+        -setFormEnabled(enabled: bool) void
+        -showError(message: QString) void
+        -finalizeSaveReply() void
+        -extractErrorMessage(body: QByteArray, fallback: QString) QString
+    }
+
+    class MessagesPage {
+        -ChatService* m_chatService
+        -QString m_activeConversationId
+        -QListWidget* m_conversationList
+        -QLabel* m_placeholderLabel
+        -QWidget* m_chatPanel
+        -QLabel* m_chatTitleLabel
+        -QWidget* m_bubblesContainer
+        -QVBoxLayout* m_bubblesLayout
+        -QScrollArea* m_scrollArea
+        -QLineEdit* m_messageInput
+        -QPushButton* m_sendButton
+        -QPushButton* m_backButton
+        -QStackedWidget* m_rightStack
+        -QTimer* m_pollTimer
+        +MessagesPage(chatService: ChatService*, parent: QWidget*)
+        +~MessagesPage()
+        +loadConversations() void
+        +stopPolling() void
+        +backRequested() signal
+        -onConversationSelected(item: QListWidgetItem*) slot
+        -onSendClicked() slot
+        -onConversationsLoaded(conversations: QJsonArray) slot
+        -onThreadLoaded(thread: QJsonObject) slot
+        -onMessageSent() slot
+        -buildUI() void
+        -appendBubble(sender: QString, body: QString, isOwn: bool) void
+        -clearThread() void
+        -setThreadVisible(visible: bool) void
+    }
+
+    class SymptomFormPage {
+        -CustomerService* service_
+        -UserId userId_
+        -SymptomFormId existingFormId_
+        -QComboBox* vehicleCombo_
+        -QTextEdit* descriptionEdit_
+        -QSpinBox* severitySpinner_
+        -QPushButton* submitBtn_
+        -QPushButton* backBtn_
+        -QLabel* errorLabel_
+        -vector~VehicleDTO~ vehicles_
+        +SymptomFormPage(service: CustomerService*, parent: QWidget*)
+        +~SymptomFormPage()
+        +setUserId(userId: UserId) void
+        +loadPage() void
+        +backRequested() signal
+        +addVehicleRequested() signal
+        +formReady(formId: SymptomFormId, vehicleId: VehicleId) signal
+        -onSubmit() slot
+        -loadVehicles() void
+        -checkExistingForms() void
+    }
+
+    class MechanicSearchPage {
+        -CustomerService* service_
+        -UserId userId_
+        -SymptomFormId formId_
+        -VehicleId vehicleId_
+        -QLineEdit* specialtyEdit_
+        -QDoubleSpinBox* maxRateSpin_
+        -QDoubleSpinBox* minRatingSpin_
+        -QPushButton* searchBtn_
+        -QListWidget* mechanicList_
+        -QPushButton* selectBtn_
+        -QPushButton* favBtn_
+        -QPushButton* backBtn_
+        -QLabel* errorLabel_
+        -bool favoritesReady_
+        -bool mechanicsReady_
+        -set~MechanicId~ favoriteIds_
+        -vector~MechanicDTO~ results_
+        +MechanicSearchPage(service: CustomerService*, parent: QWidget*)
+        +~MechanicSearchPage()
+        +setContext(userId: UserId, formId: SymptomFormId, vehicleId: VehicleId) void
+        +loadPage() void
+        +backRequested() signal
+        +mechanicSelected(mechanic: MechanicDTO) signal
+        -onSearch() slot
+        -onMechanicClicked(row: int) slot
+        -onToggleFavorite() slot
+        -displayResults() void
+    }
+
+    class BookAppointmentPage {
+        -CustomerService* service_
+        -UserId customerId_
+        -VehicleId vehicleId_
+        -SymptomFormId formId_
+        -MechanicDTO mechanic_
+        -QLabel* mechanicInfoLabel_
+        -QDateTimeEdit* scheduledAtEdit_
+        -QTextEdit* noteEdit_
+        -QPushButton* bookBtn_
+        -QPushButton* backBtn_
+        -QLabel* errorLabel_
+        +BookAppointmentPage(service: CustomerService*, parent: QWidget*)
+        +~BookAppointmentPage()
+        +setContext(customerId: UserId, vehicleId: VehicleId, formId: SymptomFormId, mechanic: MechanicDTO) void
+        +backRequested() signal
+        +appointmentBooked() signal
+        -onBook() slot
+    }
+
+    class MyVehiclesPage {
+        -CustomerService* service_
+        -UserId userId_
+        -QLabel* titleLabel_
+        -QPushButton* addVehicleButton_
+        -QTableWidget* vehicleTable_
+        -QLabel* errorLabel_
+        -QPushButton* backButton_
+        +MyVehiclesPage(service: CustomerService*, parent: QWidget*)
+        +~MyVehiclesPage()
+        +setUserId(userId: UserId) void
+        +loadPage() void
+        +backRequested() signal
+        -onAddVehicleClicked() slot
+        -onEditVehicleClicked(vehicleId: VehicleId, vin: QString, make: QString, model: QString, year: int, mileage: int) slot
+        -onDeleteVehicleClicked(vehicleId: VehicleId) slot
+        -populateTable(vehicles: QJsonArray) void
+        -showError(message: QString) void
+    }
+
+    class JobTrackingPage {
+        -TorqueNetworkManager* networkManager_
+        -CustomerService* customerService_
+        -UserId userId_
+        -QStackedWidget* stack_
+        -QListWidget* jobsList_
+        -QLabel* jobsEmptyLabel_
+        -QListWidget* formsList_
+        -QLabel* formsEmptyLabel_
+        -QLabel* errorLabel_
+        -QLabel* statusLabel_
+        -JobId currentJobId_
+        -AppointmentId currentAppointmentId_
+        -QJsonObject currentJob_
+        -QJsonObject currentAppointment_
+        -int pendingDetailReplies_
+        -double selectedReviewRating_
+        -bool reviewRequestInFlight_
+        -bool pendingStatusFromForms_
+        +JobTrackingPage(networkManager: TorqueNetworkManager*, customerService: CustomerService*, parent: QWidget*)
+        +~JobTrackingPage()
+        +setUserId(userId: UserId) void
+        +loadPage() void
+        +backRequested() signal
+        -buildUi() void
+        -buildTabsView() QWidget*
+        -buildDetailView() QWidget*
+        -buildProgressTracker() QWidget*
+        -loadJobs() void
+        -loadSymptomForms() void
+        -populateJobsList(jobs: QJsonArray) void
+        -populateFormsList(forms: QJsonArray, appointments: QJsonArray) void
+        -loadJobDetail(jobId: JobId, appointmentId: AppointmentId) void
+        -renderJobDetail() void
+        -updateProgressTracker(currentStageInt: int) void
+        -submitAppointmentStatus(nextStatus: QString) void
+        -submitReview() void
+        -refreshReviewSection() void
+        -showError(message: QString) void
+    }
+
+    class MechanicDashboardPage {
+        -MechanicService* m_service
+        -int m_mechanicId
+        -QStackedWidget* m_stack
+        -QWidget* m_hubPage
+        -Mechanic_MyAppointmentsPage* m_appointmentsPage
+        -MyJobsPage* m_jobsPage
+        -JobDetailPage* m_jobDetailPage
+        -QPushButton* m_backButton
+        +MechanicDashboardPage(service: MechanicService*, parent: QWidget*)
+        +~MechanicDashboardPage()
+        +setMechanicId(mechanicId: UserId) void
+        +loadDashboard() void
+        +backRequested() signal
+        +profileRequested() signal
+        +messagesRequested() signal
+        -buildUI() void
+        -showHub() void
+        -showAppointments() void
+        -showJobs() void
+        -showJobDetail(jobId: int) void
+    }
+
+    class Mechanic_MyAppointmentsPage {
+        -MechanicService* m_service
+        -UserId m_mechanicId
+        -QString m_selectedAppointmentId
+        -QString m_selectedStatus
+        -QTimer* m_pollTimer
+        -bool m_requestInFlight
+        -bool m_actionInFlight
+        -QStackedWidget* m_stack
+        -QListWidget* m_list
+        -QLabel* m_emptyLabel
+        -QLabel* m_detailCustomer
+        -QLabel* m_detailVehicle
+        -QLabel* m_detailSymptoms
+        -QLabel* m_detailScheduled
+        -QLabel* m_detailStatus
+        -QLineEdit* m_proposedTimeInput
+        -QLineEdit* m_proposalNoteInput
+        -QPushButton* m_acceptButton
+        -QPushButton* m_declineButton
+        -QPushButton* m_proposeButton
+        -QPushButton* m_detailBackButton
+        -QLabel* m_errorLabel
+        -QPushButton* m_backButton
+        +Mechanic_MyAppointmentsPage(service: MechanicService*, parent: QWidget*)
+        +~Mechanic_MyAppointmentsPage()
+        +setMechanicId(mechanicId: UserId) void
+        +loadAppointments() void
+        +backRequested() signal
+        -onAppointmentsLoaded(appointments: QJsonArray) slot
+        -onAppointmentSelected(item: QListWidgetItem*) slot
+        -onAcceptClicked() slot
+        -onDeclineClicked() slot
+        -onProposeClicked() slot
+        -onAppointmentAccepted() slot
+        -onAppointmentDeclined() slot
+        -onAppointmentRescheduleProposed() slot
+        -onPollTimeout() slot
+        #showEvent(event: QShowEvent*) void
+        #hideEvent(event: QHideEvent*) void
+        -buildUI() void
+        -showList() void
+        -showDetail(appointmentId: QString, customerName: QString, vehicle: QString, symptoms: QString, scheduledAt: QString, status: QString) void
+    }
+
+    class MyJobsPage {
+        -MechanicService* m_service
+        -UserId m_mechanicId
+        -QTabWidget* m_tabs
+        -QListWidget* m_openList
+        -QListWidget* m_completedList
+        -QLabel* m_openEmptyLabel
+        -QLabel* m_completedEmptyLabel
+        -QLabel* m_errorLabel
+        -QPushButton* m_backButton
+        +MyJobsPage(service: MechanicService*, parent: QWidget*)
+        +~MyJobsPage()
+        +setMechanicId(mechanicId: UserId) void
+        +loadJobs() void
+        +backRequested() signal
+        +jobSelected(jobId: int) signal
+        -onJobsLoaded(jobs: QJsonArray) slot
+        -onCompletedJobsLoaded(jobs: QJsonArray) slot
+        -onItemClicked(item: QListWidgetItem*) slot
+        -onTabChanged(index: int) slot
+        -buildUI() void
+        -populateList(list: QListWidget*, emptyLabel: QLabel*, jobs: QJsonArray, completed: bool) void
+    }
+
+    class JobDetailPage {
+        -MechanicService* m_service
+        -UserId m_mechanicId
+        -int m_jobId
+        -QLabel* m_customerLabel
+        -QLabel* m_vehicleLabel
+        -QLabel* m_stageLabel
+        -QLabel* m_progressLabel
+        -QLabel* m_startedLabel
+        -QLabel* m_customerRatingLabel
+        -QLabel* m_errorLabel
+        -QLabel* m_statusLabel
+        -QListWidget* m_notesList
+        -QComboBox* m_stageCombo
+        -QPushButton* m_updateStageButton
+        -QLineEdit* m_noteInput
+        -QPushButton* m_addNoteButton
+        -QPushButton* m_completeButton
+        -QPushButton* m_backButton
+        -QLabel* m_totalHoursLabel
+        -QLabel* m_totalCostLabel
+        -QListWidget* m_labourItemsList
+        -QLineEdit* m_labourDescInput
+        -QLineEdit* m_labourHoursInput
+        -QLineEdit* m_labourRateInput
+        -QPushButton* m_addLabourButton
+        +JobDetailPage(service: MechanicService*, parent: QWidget*)
+        +~JobDetailPage()
+        +setMechanicId(mechanicId: UserId) void
+        +loadJob(jobId: int) void
+        +backRequested() signal
+        -onJobLoaded(job: QJsonObject) slot
+        -onUpdateStageClicked() slot
+        -onMarkCompleteClicked() slot
+        -onAddNoteClicked() slot
+        -onAddLabourItemClicked() slot
+        -buildUI() void
+        -setActionsEnabled(enabled: bool) void
+        -setReadOnlyForCompleted(readOnly: bool) void
+    }
+
+    %% ═══════════════════════════════════════
+    %% INHERITANCE RELATIONSHIPS
+    %% ═══════════════════════════════════════
+
+    CustomerValidator <|-- DefaultCustomerValidator
+
+    EndpointHandler <|-- CustomersHandler
+    EndpointHandler <|-- MechanicsHandler
+    EndpointHandler <|-- AppointmentsHandler
+    EndpointHandler <|-- JobsHandler
+    EndpointHandler <|-- ReviewsHandler
+    EndpointHandler <|-- SymptomsHandler
+    EndpointHandler <|-- VehiclesHandler
+    EndpointHandler <|-- MessagesHandler
+
+    QMainWindow <|-- MainWindow
+    QWidget <|-- LandingPage
+    QWidget <|-- LoginPage
+    QWidget <|-- SignUpPage
+    QWidget <|-- HomePage
+    QWidget <|-- PasswordResetPage
+    QWidget <|-- ProfilePage
+    QWidget <|-- EditProfilePage
+    QWidget <|-- MessagesPage
+    QWidget <|-- SymptomFormPage
+    QWidget <|-- MechanicSearchPage
+    QWidget <|-- BookAppointmentPage
+    QWidget <|-- MyVehiclesPage
+    QWidget <|-- JobTrackingPage
+    QWidget <|-- MechanicDashboardPage
+    QWidget <|-- Mechanic_MyAppointmentsPage
+    QWidget <|-- MyJobsPage
+    QWidget <|-- JobDetailPage
+    QObject <|-- TorqueNetworkManager
+    QObject <|-- Client_AuthService
+    QObject <|-- Client_CustomerService
+    QObject <|-- Client_MechanicService
+    QObject <|-- Client_ChatService
+
+    %% ═══════════════════════════════════════
+    %% COMPOSITION & DEPENDENCY RELATIONSHIPS
+    %% ═══════════════════════════════════════
+
+    %% Engine — each service holds a reference to exactly 1 DatabaseManager
+    RatingEngine "1" --> "1" DatabaseManager : uses
+    AuthService "1" --> "1" DatabaseManager : uses
+    CustomerService "1" --> "1" DatabaseManager : uses
+    CustomerService "1" --> "1" RatingEngine : uses
+    CustomerService "1" --> "1" CustomerValidator : uses
+    MechanicService "1" --> "1" DatabaseManager : uses
+    ChatService_Engine "1" --> "1" DatabaseManager : uses
+
+    %% Server — owns all engine instances (composition, exactly 1 of each)
+    Server "1" *-- "1" DatabaseManager
+    Server "1" *-- "1" RatingEngine
+    Server "1" *-- "1" DefaultCustomerValidator
+    Server "1" *-- "1" CustomerService
+    Server "1" *-- "1" MechanicService
+    Server "1" *-- "1" AuthService
+    Server "1" *-- "1" ChatService_Engine
+    Server "1" *-- "1" ServiceContext
+    Server "1" ..> "0..*" HttpSession : creates
+
+    %% ServiceContext — aggregates (references, does not own lifecycle)
+    ServiceContext "1" o-- "1" DatabaseManager
+    ServiceContext "1" o-- "1" CustomerService
+    ServiceContext "1" o-- "1" MechanicService
+    ServiceContext "1" o-- "1" AuthService
+    ServiceContext "1" o-- "1" ChatService_Engine
+
+    HttpSession "1" --> "1" ServiceContext : uses
+    HttpSession "1" *-- "1..*" EndpointHandler
+
+    %% Client — MainWindow owns all services and pages (1 of each)
+    MainWindow "1" *-- "1" TorqueNetworkManager
+    MainWindow "1" *-- "1" Client_AuthService
+    MainWindow "1" *-- "1" Client_ChatService
+    MainWindow "1" *-- "1" Client_CustomerService
+    MainWindow "1" *-- "1" Client_MechanicService
+    MainWindow "1" *-- "1" LandingPage
+    MainWindow "1" *-- "1" SignUpPage
+    MainWindow "1" *-- "1" LoginPage
+    MainWindow "1" *-- "1" PasswordResetPage
+    MainWindow "1" *-- "1" HomePage
+    MainWindow "1" *-- "1" MessagesPage
+    MainWindow "1" *-- "1" ProfilePage
+    MainWindow "1" *-- "1" MechanicDashboardPage
+    MainWindow "1" *-- "1" SymptomFormPage
+    MainWindow "1" *-- "1" MechanicSearchPage
+    MainWindow "1" *-- "1" BookAppointmentPage
+    MainWindow "1" *-- "1" MyVehiclesPage
+    MainWindow "1" *-- "1" JobTrackingPage
+
+    %% Client services all depend on 1 TorqueNetworkManager
+    Client_AuthService "1" --> "1" TorqueNetworkManager : uses
+    Client_CustomerService "1" --> "1" TorqueNetworkManager : uses
+    Client_MechanicService "1" --> "1" TorqueNetworkManager : uses
+    Client_ChatService "1" --> "1" TorqueNetworkManager : uses
+
+    %% Page dependencies — each page uses exactly 1 service or network manager
+    ProfilePage "1" --> "1" TorqueNetworkManager : uses
+    ProfilePage "1" *-- "1" EditProfilePage
+    EditProfilePage "1" --> "1" TorqueNetworkManager : uses
+    MessagesPage "1" --> "1" Client_ChatService : uses
+    SymptomFormPage "1" --> "1" Client_CustomerService : uses
+    MechanicSearchPage "1" --> "1" Client_CustomerService : uses
+    BookAppointmentPage "1" --> "1" Client_CustomerService : uses
+    MyVehiclesPage "1" --> "1" Client_CustomerService : uses
+    JobTrackingPage "1" --> "1" TorqueNetworkManager : uses
+    JobTrackingPage "1" --> "1" Client_CustomerService : uses
+
+    MechanicDashboardPage "1" --> "1" Client_MechanicService : uses
+    MechanicDashboardPage "1" *-- "1" Mechanic_MyAppointmentsPage
+    MechanicDashboardPage "1" *-- "1" MyJobsPage
+    MechanicDashboardPage "1" *-- "1" JobDetailPage
+    Mechanic_MyAppointmentsPage "1" --> "1" Client_MechanicService : uses
+    MyJobsPage "1" --> "1" Client_MechanicService : uses
+    JobDetailPage "1" --> "1" Client_MechanicService : uses
+
+    %% SignUpPage emits SignUpData via signal
+    SignUpPage "1" ..> "1" SignUpData : emits
+
+    %% DTO composition — vectors are 0..* contained parts
+    JobDTO "1" *-- "0..*" JobNoteDTO
+    JobDTO "1" *-- "0..*" LabourItemDTO
+    ConversationThreadDTO "1" *-- "0..*" MessageDTO
+    AuthResult "1" *-- "0..1" Session
+
+    %% DTO enum usage
+    AppointmentDTO --> AppointmentStatus
+    AppointmentRecord --> AppointmentStatus
+    JobDTO --> JobStage
+    JobRecord --> JobStage
+    Session --> UserRole
+    UserRecord --> UserRole
+    AuthenticatedUserDTO --> UserRole
+    CustomerCreate --> UserRole
+
+    %% Qt base classes (external)
+    class QMainWindow {
+        <<external>>
+    }
+    class QWidget {
+        <<external>>
+    }
+    class QObject {
+        <<external>>
+    }
+
+    QObject <|-- QWidget
+    QWidget <|-- QMainWindow
