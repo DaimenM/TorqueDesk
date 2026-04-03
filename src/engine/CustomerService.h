@@ -16,292 +16,648 @@
 #include "Records.h"
 #include "torquedesk/DTO.h"
 
-/// @brief Abstract validator interface for customer-facing input validation.
-/// @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
+/**
+ * @brief Interface for validating customer-domain input payloads.
+ *
+ * @details CustomerService depends on this abstraction so validation policy can
+ * be swapped by environment (for example, strict production rules versus
+ * permissive test validators).
+ *
+ * @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
+ */
 class CustomerValidator
 {
 public:
+    /**
+     * @brief Virtual destructor for interface-safe polymorphic cleanup.
+     *
+     * @details Allows derived validator implementations to release resources
+     * correctly when deleted through a base pointer/reference.
+     *
+     * @return None.
+     */
     virtual ~CustomerValidator() = default;
-    /// @brief Validate a customer profile creation payload.
-    /// @param profile Customer profile payload.
-    /// @return True when payload is valid.
+
+    /**
+     * @brief Validates a customer profile creation payload.
+     *
+     * @details Implementations decide field-level policy such as email
+     * formatting, password constraints, and required profile values.
+     *
+     * @param profile Proposed customer profile payload.
+     * @return True when the payload passes validation policy; false otherwise.
+     */
     virtual bool validateCustomerProfile(const CustomerCreate &profile) = 0;
-    /// @brief Validate a vehicle creation payload.
-    /// @param vehicle Vehicle payload.
-    /// @return True when payload is valid.
+
+    /**
+     * @brief Validates a vehicle creation payload.
+     *
+     * @details Used before vehicle persistence so malformed or incomplete
+     * vehicle metadata can be rejected consistently.
+     *
+     * @param vehicle Proposed vehicle payload.
+     * @return True when the payload is acceptable; false otherwise.
+     */
     virtual bool validateVehicle(const VehicleCreate &vehicle) = 0;
-    /// @brief Validate a symptom form creation payload.
-    /// @param form Symptom form payload.
-    /// @return True when payload is valid.
+
+    /**
+     * @brief Validates a symptom form creation payload.
+     *
+     * @details Implementations can enforce constraints such as severity ranges
+     * and minimum symptom-description content.
+     *
+     * @param form Proposed symptom form payload.
+     * @return True when the payload is acceptable; false otherwise.
+     */
     virtual bool validateSymptomForm(const SymptomFormCreate &form) = 0;
-    /// @brief Validate a review creation payload.
-    /// @param review Review payload.
-    /// @return True when payload is valid.
+
+    /**
+     * @brief Validates a review submission payload.
+     *
+     * @details Validation typically enforces rating range/format requirements
+     * prior to review creation.
+     *
+     * @param review Proposed review payload.
+     * @return True when the payload is acceptable; false otherwise.
+     */
     virtual bool validateReview(const ReviewCreate &review) = 0;
-    /// @brief Validate an appointment creation payload.
-    /// @param appointment Appointment payload.
-    /// @return True when payload is valid.
+
+    /**
+     * @brief Validates an appointment request payload.
+     *
+     * @details Complements ownership and existence checks performed by
+     * CustomerService before writing appointment records.
+     *
+     * @param appointment Proposed appointment payload.
+     * @return True when the payload is acceptable; false otherwise.
+     */
     virtual bool validateAppointment(const AppointmentCreate &appointment) = 0;
 };
 
-/// @brief Service handling all customer-facing business logic.
-///
-/// Delegates DB access to DatabaseManager, scoring to RatingEngine,
-/// and input validation to a CustomerValidator implementation.
-/// @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
+/**
+ * @brief Orchestrates customer-facing domain workflows.
+ *
+ * @details CustomerService coordinates profile, vehicle, symptom, appointment,
+ * job, and review operations by combining DatabaseManager persistence,
+ * RatingEngine scoring, and CustomerValidator policy checks. It maps records to
+ * DTOs and enforces ownership/eligibility checks for customer actions.
+ *
+ * @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
+ */
 class CustomerService
 {
 private:
-    DatabaseManager *db;          ///< shared DB instance
-    RatingEngine &ratingEngine;   ///< mechanic scoring engine
-    CustomerValidator &validator; ///< input validator
+    DatabaseManager *db;          /**< Shared database dependency (non-owning). */
+    RatingEngine &ratingEngine;   /**< Scoring engine used for mechanic ranking/profile data. */
+    CustomerValidator &validator; /**< Validation policy for customer-domain payloads. */
 
-    /// @brief Check whether a user record exists.
-    /// @param userId User id to check.
-    /// @return True when the user exists.
+    /**
+     * @brief Checks whether a user record exists.
+     *
+     * @details Performs a lightweight existence lookup used by multiple guard
+     * paths before mutating data.
+     *
+     * @param userId User identifier to verify.
+     * @return True when a user row exists; false otherwise.
+     */
     bool userExists(UserId userId);
-    /// @brief Check whether a vehicle record exists.
-    /// @param vehicleId Vehicle id to check.
-    /// @return True when the vehicle exists.
+
+    /**
+     * @brief Checks whether a vehicle record exists.
+     *
+     * @details Used to short-circuit ownership and update flows when the target
+     * vehicle identifier is invalid or missing.
+     *
+     * @param vehicleId Vehicle identifier to verify.
+     * @return True when a vehicle row exists; false otherwise.
+     */
     bool vehicleExists(VehicleId vehicleId);
-    /// @brief Verify customer owns the given vehicle, throw if not.
+
+    /**
+     * @brief Validates that a vehicle belongs to a customer.
+     *
+     * @details Returns false on missing user/vehicle and also converts database
+     * validation errors into a safe false result.
+     *
+     * @param customerId Customer identifier expected to own the vehicle.
+     * @param vehicleId Vehicle identifier to verify.
+     * @return True when the customer owns the vehicle; false otherwise.
+     */
     bool validateVehicleOwnership(UserId customerId, VehicleId vehicleId);
-    /// @brief Verify customer owns the given symptom form, throw if not.
+
+    /**
+     * @brief Validates that a symptom form belongs to a customer.
+     *
+     * @details Delegates ownership verification directly to the database layer.
+     *
+     * @param customerId Customer identifier expected to own the form.
+     * @param formId Symptom form identifier to verify.
+     * @return True when the customer owns the form; false otherwise.
+     */
     bool validateFormOwnership(UserId customerId, SymptomFormId formId);
-    /// @brief Check if customer is eligible to review a completed job.
+
+    /**
+     * @brief Checks whether a job is review-eligible for a customer.
+     *
+     * @details Requires a valid job, matching customer ownership, DONE stage,
+     * non-empty completion timestamp, and no existing review for the same job.
+     *
+     * @param customerId Customer requesting review submission.
+     * @param jobId Target job identifier.
+     * @return True when the job can be reviewed; false otherwise.
+     */
     bool canReviewJob(UserId customerId, JobId jobId);
-    /// @brief Load mechanics matching a symptom form and optional filters.
+
+    /**
+     * @brief Loads candidate mechanics for matching workflows.
+     *
+     * @details This helper is currently a placeholder and returns an empty set;
+     * planned for richer symptom/filter-aware mechanic retrieval.
+     *
+     * @param form Symptom form context used for candidate selection.
+     * @param filters Search filters to constrain candidate retrieval.
+     * @return Candidate mechanic records (currently empty).
+     */
     std::vector<MechanicRecord> loadCandidateMechanics(const SymptomFormDTO &form, const MechanicSearchFilter &filters);
-    /// @brief Score and sort candidate mechanics by match quality.
+
+    /**
+     * @brief Scores and orders candidate mechanics.
+     *
+     * @details Declared helper for separating ranking logic from data loading in
+     * matching flows.
+     *
+     * @param candidates Candidate mechanic records to score.
+     * @param form Symptom form context used during ranking.
+     * @return Ranked mechanic match DTOs.
+     */
     std::vector<MechanicMatch> scoreAndRank(const std::vector<MechanicRecord> &candidates, const SymptomFormDTO &form);
-    /// @brief Check whether a symptom form exists.
-    /// @param formId Symptom form id to check.
-    /// @return True when the form exists.
+
+    /**
+     * @brief Checks whether a symptom form exists.
+     *
+     * @details Uses a direct form lookup and converts presence to a boolean.
+     *
+     * @param formId Symptom form identifier to verify.
+     * @return True when a form row exists; false otherwise.
+     */
     bool formExists(SymptomFormId formId);
-    /// @brief Hash a plaintext password for storage.
-    /// @param plaintext Raw password string.
-    /// @return Password hash string.
+
+    /**
+     * @brief Hashes a plaintext password for persistence.
+     *
+     * @details Uses libsodium Argon2id interactive parameters and returns the
+     * encoded hash string suitable for database storage.
+     *
+     * @param plaintext Raw password string.
+     * @return Encoded password hash string.
+     * @throws std::runtime_error If hashing fails.
+     */
     std::string hashPassword(const std::string &plaintext);
 
 public:
-    /// @brief Construct the customer service with required dependencies.
-    /// @param db Pointer to shared DatabaseManager.
-    /// @param ratingEngine Shared rating engine.
-    /// @param validator Shared input validator.
-    /// @throws std::invalid_argument If db is null.
+    /**
+     * @brief Constructs CustomerService with required collaborators.
+     *
+     * @details Stores non-owning references/pointers to the database, rating
+     * engine, and validation policy used by all customer-domain operations.
+     *
+     * @param db Shared DatabaseManager dependency.
+     * @param ratingEngine Shared RatingEngine dependency.
+     * @param validator Shared validator implementation.
+     * @return None.
+     * @throws std::invalid_argument If db is null.
+     */
     CustomerService(DatabaseManager *db, RatingEngine &ratingEngine,
                     CustomerValidator &validator);
 
     // ---- Customer Profile ----
 
-    /// @brief Create a new customer account.
-    /// @param profile Customer profile payload.
-    /// @return Authenticated user DTO for the created account.
-    /// @throws std::invalid_argument If the payload is invalid.
+    /**
+     * @brief Creates a customer user profile.
+     *
+     * @details Validates the incoming payload, hashes the provided password
+     * field, persists the user, and returns authentication-ready identity data.
+     *
+     * @param profile Customer profile creation payload.
+     * @return Authenticated user DTO for the newly created account.
+     * @throws std::invalid_argument If validation fails or creation does not return a valid user id.
+     * @throws std::runtime_error If password hashing fails.
+     */
     AuthenticatedUserDTO createCustomerProfile(const CustomerCreate &profile);
-    /// @brief Fetch a customer's profile by ID.
-    /// @param customerId Customer user id.
-    /// @return Customer profile DTO.
-    /// @throws std::invalid_argument If id is invalid.
-    /// @throws std::runtime_error If customer is not found.
+
+    /**
+     * @brief Retrieves a customer profile by user id.
+     *
+     * @details Loads a user record and maps supported profile fields into the
+     * customer-facing DTO contract.
+     *
+     * @param customerId Customer user identifier.
+     * @return Customer profile DTO.
+     * @throws std::invalid_argument If customerId is not positive.
+     * @throws std::runtime_error If no user exists for the supplied id.
+     */
     CustomerDTO getCustomerProfile(UserId customerId);
-    /// @brief Update editable profile fields.
-    /// @param userId Customer user id.
-    /// @param update Editable profile fields.
-    /// @return True if the update succeeds.
-    /// @throws std::invalid_argument If customer is invalid.
+
+    /**
+     * @brief Applies partial updates to a customer profile.
+     *
+     * @details Only provided optional fields are forwarded to the database
+     * update payload; absent fields are left unchanged.
+     *
+     * @param userId Customer user identifier.
+     * @param update Partial profile update payload.
+     * @return True when the database update succeeds.
+     * @throws std::invalid_argument If the user does not exist.
+     */
     bool updateCustomerProfile(UserId userId, CustomerProfileUpdate &update);
-    /// @brief Permanently delete a customer account.
-    /// @param customerId Customer user id.
-    /// @return True if deletion succeeds.
-    /// @throws std::invalid_argument If customer is invalid.
+
+    /**
+     * @brief Deletes a customer profile.
+     *
+     * @details Ensures the user exists first, then delegates account deletion
+     * to the database layer.
+     *
+     * @param customerId Customer user identifier.
+     * @return True when deletion succeeds.
+     * @throws std::invalid_argument If the user does not exist.
+     */
     bool deleteCustomerProfile(UserId customerId);
-    /// @brief Overwrite the stored password hash.
-    /// @param customerId Customer user id.
-    /// @param newHash New password hash.
-    /// @return True if update succeeds.
-    /// @throws std::invalid_argument If customer is invalid.
+
+    /**
+     * @brief Replaces the stored password hash for a customer.
+     *
+     * @details Expects a pre-hashed value from the caller and writes it to the
+     * user record after existence validation.
+     *
+     * @param customerId Customer user identifier.
+     * @param newHash Password hash to persist.
+     * @return True when the update succeeds.
+     * @throws std::invalid_argument If the user does not exist.
+     */
     bool updateCustomerPasswordHash(UserId customerId, const std::string &newHash);
 
     // ---- Vehicles ----
 
-    /// @brief Register a new vehicle for a customer.
-    /// @param customerId Customer user id.
-    /// @param vehicle Vehicle payload.
-    /// @return Created vehicle id.
-    /// @throws std::invalid_argument If inputs are invalid.
-    /// @throws std::runtime_error If user lookup fails.
+    /**
+     * @brief Adds a vehicle under a customer account.
+     *
+     * @details Verifies customer identity/role, validates the vehicle payload,
+     * maps DTO fields to a vehicle record, and persists the new row.
+     *
+     * @param customerId Owning customer user identifier.
+     * @param vehicle Vehicle creation payload.
+     * @return Newly created vehicle identifier.
+     * @throws std::invalid_argument If identifiers/payload are invalid.
+     * @throws std::runtime_error If the customer is missing or not a customer role.
+     */
     VehicleId addVehicle(UserId customerId, const VehicleCreate &vehicle);
-    /// @brief Get a single vehicle by ID.
-    /// @param vehicleId Vehicle id.
-    /// @return Vehicle DTO.
-    /// @throws std::invalid_argument If id is invalid.
-    /// @throws std::runtime_error If vehicle is not found.
+
+    /**
+     * @brief Retrieves a vehicle by id.
+     *
+     * @details Loads a vehicle record and maps it to the API-facing vehicle
+     * DTO format.
+     *
+     * @param vehicleId Vehicle identifier.
+     * @return Vehicle DTO.
+     * @throws std::invalid_argument If vehicleId is not positive.
+     * @throws std::runtime_error If the vehicle is not found.
+     */
     VehicleDTO getVehicle(VehicleId vehicleId);
-    /// @brief List all vehicles for a customer.
-    /// @param customerId Customer user id.
-    /// @return Vehicle DTO list.
-    /// @throws std::invalid_argument If id is invalid.
-    /// @throws std::runtime_error If user is missing or not a customer.
+
+    /**
+     * @brief Lists all vehicles owned by a customer.
+     *
+     * @details Validates the customer id and role before mapping each vehicle
+     * record into a vehicle DTO.
+     *
+     * @param customerId Customer user identifier.
+     * @return Vehicle DTO list (possibly empty).
+     * @throws std::invalid_argument If customerId is not positive.
+     * @throws std::runtime_error If the user is missing or not a customer role.
+     */
     std::vector<VehicleDTO> listVehicles(UserId customerId);
-    /// @brief Update vehicle fields.
-    /// @param vehicleId Vehicle id.
-    /// @param updates Vehicle update payload.
-    /// @return True if update succeeds.
-    /// @throws std::runtime_error If vehicle is missing or ownership fails.
+
+    /**
+     * @brief Updates mutable fields on a vehicle.
+     *
+     * @details Requires ownership validation via updates.customerId before
+     * applying partial vehicle updates in the database.
+     *
+     * @param vehicleId Vehicle identifier.
+     * @param updates Partial vehicle update payload.
+     * @return True when update succeeds; false when ownership validation fails.
+     * @throws std::runtime_error If vehicle lookup fails after ownership check.
+     */
     bool updateVehicle(VehicleId vehicleId, const VehicleUpdate &updates);
-    /// @brief Delete a vehicle record.
-    /// @param vehicleId Vehicle id.
-    /// @return True when deleted, false when missing.
+
+    /**
+     * @brief Removes a vehicle by id.
+     *
+     * @details Returns false for non-existent vehicles instead of throwing,
+     * allowing idempotent delete behavior at callers.
+     *
+     * @param vehicleId Vehicle identifier.
+     * @return True when deleted; false when the vehicle does not exist.
+     */
     bool removeVehicle(VehicleId vehicleId);
-    /// @brief Validate customer ownership of a vehicle.
-    /// @param customerId Customer user id.
-    /// @param vehicleId Vehicle id.
-    /// @return True when the customer owns the vehicle.
+
+    /**
+     * @brief Validates customer ownership of a vehicle.
+     *
+     * @details Public ownership-check API exposed for callers that need a
+     * direct boolean guard before invoking additional operations.
+     *
+     * @param customerId Customer user identifier.
+     * @param vehicleId Vehicle identifier.
+     * @return True when the customer owns the vehicle; false otherwise.
+     */
     bool validateVehicle(UserId customerId, VehicleId vehicleId);
 
     // ---- Symptom Forms ----
 
-    /// @brief Submit a new symptom form for a vehicle.
-    /// @param form Symptom form payload.
-    /// @return Created symptom form id.
-    /// @throws std::invalid_argument If inputs are invalid.
+    /**
+     * @brief Creates a symptom form for a customer's vehicle.
+     *
+     * @details Ensures customer and vehicle exist, validates the payload, maps
+     * to a symptom-form record, and persists it.
+     *
+     * @param form Symptom form creation payload.
+     * @return Newly created symptom form identifier.
+     * @throws std::invalid_argument If existence checks or validation fail.
+     */
     SymptomFormId createSymptomForm(const SymptomFormCreate &form);
-    /// @brief Fetch a single symptom form.
-    /// @param formId Symptom form id.
-    /// @return Symptom form DTO.
-    /// @throws std::invalid_argument If id is invalid.
+
+    /**
+     * @brief Retrieves a symptom form by id.
+     *
+     * @details Validates the form id and maps an existing record to DTO fields.
+     *
+     * @param formId Symptom form identifier.
+     * @return Symptom form DTO.
+     * @throws std::invalid_argument If formId is invalid.
+     */
     SymptomFormDTO getSymptomForm(SymptomFormId formId);
-    /// @brief List all symptom forms for a customer.
-    /// @param customerId Customer user id.
-    /// @return Symptom form DTO list.
-    /// @throws std::invalid_argument If customer is invalid.
+
+    /**
+     * @brief Lists all symptom forms for a customer.
+     *
+     * @details Validates customer existence, then maps each form record to DTO.
+     *
+     * @param customerId Customer user identifier.
+     * @return Symptom form DTO list (possibly empty).
+     * @throws std::invalid_argument If the customer does not exist.
+     */
     std::vector<SymptomFormDTO> listSymptomForms(UserId customerId);
-    /// @brief Update symptom form description/severity.
-    /// @param formId Symptom form id.
-    /// @param updates Symptom form update payload.
-    /// @return True if update succeeds.
-    /// @throws std::invalid_argument If form is invalid.
+
+    /**
+     * @brief Updates mutable fields on a symptom form.
+     *
+     * @details Verifies form existence, then applies the partial update payload
+     * through the database layer.
+     *
+     * @param formId Symptom form identifier.
+     * @param updates Partial symptom form update payload.
+     * @return True when update succeeds.
+     * @throws std::invalid_argument If formId is invalid.
+     */
     bool updateSymptomForm(SymptomFormId formId, const SymptomFormUpdate &updates);
-    /// @brief Delete a symptom form.
-    /// @param formId Symptom form id.
-    /// @return True if deletion succeeds.
-    /// @throws std::invalid_argument If form is invalid.
+
+    /**
+     * @brief Deletes a symptom form.
+     *
+     * @details Requires an existing form id before deleting the record.
+     *
+     * @param formId Symptom form identifier.
+     * @return True when deletion succeeds.
+     * @throws std::invalid_argument If formId is invalid.
+     */
     bool deleteSymptomForm(SymptomFormId formId);
 
     // ---- Mechanic Discovery ----
 
-    /// @brief Find and rank mechanics suitable for a symptom form.
-    /// @param customerId Customer user id.
-    /// @param formId Symptom form id.
-    /// @return Ranked mechanic matches.
-    /// @throws std::invalid_argument If form id is invalid.
-    /// @throws std::runtime_error If user lookup fails.
+    /**
+     * @brief Finds mechanics and ranks them for a symptom form.
+     *
+     * @details Confirms form existence and customer role, retrieves mechanics
+     * with the current default filter, scores each mechanic using RatingEngine,
+     * and returns matches sorted by descending score.
+     *
+     * @param customerId Requesting customer user identifier.
+     * @param formId Symptom form identifier used as matching context.
+     * @return Ranked mechanic matches.
+     * @throws std::invalid_argument If formId is invalid.
+     * @throws std::runtime_error If customer lookup/role validation fails.
+     */
     std::vector<MechanicMatch> findMatchingMechanics(UserId customerId, SymptomFormId formId);
-    /// @brief Get a mechanic's public profile.
-    /// @param mechanicId Mechanic user id.
-    /// @return Mechanic profile DTO.
-    /// @throws std::invalid_argument If id is invalid.
-    /// @throws std::runtime_error If mechanic is missing.
+
+    /**
+     * @brief Retrieves a mechanic profile enriched with score data.
+     *
+     * @details Loads mechanic profile fields from persistence and populates the
+     * averageRating field using RatingEngine.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @return Mechanic DTO.
+     * @throws std::invalid_argument If mechanicId is invalid.
+     * @throws std::runtime_error If the mechanic profile is missing.
+     */
     MechanicDTO viewMechanicProfile(MechanicId mechanicId);
 
     // ---- Favorite Mechanics ----
 
-    /// @brief Mark a mechanic as a favorite for a customer.
-    /// @param customerId Customer user id.
-    /// @param mechanicId Mechanic user id.
-    /// @return True if operation succeeds.
-    /// @throws std::invalid_argument If ids are invalid or records are missing.
+    /**
+     * @brief Adds a mechanic to a customer's favorites.
+     *
+     * @details Validates customer/mechanic ids and ensures the caller is a
+     * customer account before writing the favorite relationship.
+     *
+     * @param customerId Customer user identifier.
+     * @param mechanicId Mechanic user identifier.
+     * @return True when the favorite relationship is persisted.
+     * @throws std::invalid_argument If ids are invalid or referenced records are missing.
+     */
     bool addFavoriteMechanic(UserId customerId, MechanicId mechanicId);
-    /// @brief Remove a mechanic from a customer's favorites.
-    /// @param customerId Customer user id.
-    /// @param mechanicId Mechanic user id.
-    /// @return True if operation succeeds.
-    /// @throws std::invalid_argument If ids are invalid or records are missing.
+
+    /**
+     * @brief Removes a mechanic from a customer's favorites.
+     *
+     * @details Uses the same identity/role existence checks as favorite-creation
+     * before deleting the favorite relationship.
+     *
+     * @param customerId Customer user identifier.
+     * @param mechanicId Mechanic user identifier.
+     * @return True when the relationship is removed.
+     * @throws std::invalid_argument If ids are invalid or referenced records are missing.
+     */
     bool removeFavoriteMechanic(UserId customerId, MechanicId mechanicId);
-    /// @brief List all favorited mechanic ids for a customer.
-    /// @param customerId Customer user id.
-    /// @return Favorited mechanic ids.
-    /// @throws std::invalid_argument If id is invalid or customer is missing.
+
+    /**
+     * @brief Lists favorite mechanics for a customer.
+     *
+     * @details Validates the customer identity and role before returning raw
+     * mechanic-id favorites from persistence.
+     *
+     * @param customerId Customer user identifier.
+     * @return Favorite mechanic id list (possibly empty).
+     * @throws std::invalid_argument If customerId is invalid, missing, or not a customer.
+     */
     std::vector<MechanicId> listFavoriteMechanics(UserId customerId);
 
     // ---- Appointments ----
 
-    /// @brief Create a new appointment request.
-    /// @param appointment Appointment payload.
-    /// @return Created appointment id.
-    /// @throws std::invalid_argument If payload is invalid.
+    /**
+     * @brief Creates an appointment request.
+     *
+     * @details Validates appointment payload, vehicle ownership, and symptom
+     * form existence before mapping into an appointment record and persisting it.
+     *
+     * @param appointment Appointment creation payload.
+     * @return Newly created appointment identifier.
+     * @throws std::invalid_argument If validation/ownership/form checks fail.
+     */
     AppointmentId requestAppointment(AppointmentCreate appointment);
-    /// @brief Confirm a pending appointment.
-    /// @param appointmentId Appointment id.
-    /// @return True if status update succeeds.
-    /// @throws std::invalid_argument If id is invalid.
+
+    /**
+     * @brief Confirms an appointment by id.
+     *
+     * @details Performs id validation then delegates status update to the
+     * database layer.
+     *
+     * @param appointmentId Appointment identifier.
+     * @return True when the status update succeeds.
+     * @throws std::invalid_argument If appointmentId is invalid.
+     */
     bool confirmAppointment(AppointmentId appointmentId);
-    /// @brief Cancel an appointment with a reason.
-    /// @param appointmentId Appointment id.
-    /// @param reason Cancellation reason.
-    /// @return True if cancel succeeds.
-    /// @throws std::invalid_argument If id is invalid.
+
+    /**
+     * @brief Cancels an appointment with an optional reason note.
+     *
+     * @details Validates the appointment id and uses the dedicated cancellation
+     * database path so cancellation reason can be persisted.
+     *
+     * @param appointmentId Appointment identifier.
+     * @param reason Cancellation reason text.
+     * @return True when cancellation succeeds.
+     * @throws std::invalid_argument If appointmentId is invalid.
+     */
     bool cancelAppointment(AppointmentId appointmentId, const std::string &reason);
-    /// @brief List all appointments for a customer.
-    /// @param customerId Customer user id.
-    /// @return Appointment DTO list.
+
+    /**
+     * @brief Lists appointments for a customer id.
+     *
+     * @details Retrieves appointment rows and enriches each DTO with customer,
+     * mechanic, vehicle, and symptom display fields when available.
+     *
+     * @param customerId Customer user identifier.
+     * @return Appointment DTO list (possibly empty).
+     */
     std::vector<AppointmentDTO> listAppointments(UserId customerId);
-    /// @brief Get a single appointment with enriched details.
-    /// @param appointmentId Appointment id.
-    /// @return Appointment DTO.
-    /// @throws std::invalid_argument If id is invalid.
-    /// @throws std::runtime_error If appointment is missing.
+
+    /**
+     * @brief Retrieves one appointment with enriched display data.
+     *
+     * @details Loads the appointment and augments DTO fields with linked user,
+     * vehicle, mechanic, and symptom information where available.
+     *
+     * @param appointmentId Appointment identifier.
+     * @return Appointment DTO.
+     * @throws std::invalid_argument If appointmentId is invalid.
+     * @throws std::runtime_error If no appointment exists for the id.
+     */
     AppointmentDTO getAppointment(AppointmentId appointmentId);
-    /// @brief Apply a status transition with centralized actor + state validation.
-    /// @param appointmentId Appointment id.
-    /// @param actorUserId Acting user id.
-    /// @param actorRole Acting user role.
-    /// @param targetStatus Requested target status.
-    /// @param scheduledAt Optional proposed schedule time.
-    /// @param cancellationReason Optional cancellation reason.
-    /// @return True if transition succeeds.
-    /// @throws std::invalid_argument On invalid arguments or illegal transition.
-    /// @throws std::runtime_error On missing actor/appointment or forbidden access.
+
+    /**
+     * @brief Applies role-aware appointment state transitions.
+     *
+     * @details Enforces actor ownership and allowed status transitions for
+     * customer and mechanic roles, including transaction-wrapped updates for
+     * coupled scheduledAt/status changes.
+     *
+     * @param appointmentId Appointment identifier.
+     * @param actorUserId Acting user identifier.
+     * @param actorRole Acting user role.
+     * @param targetStatus Desired target status.
+     * @param scheduledAt Optional proposed/accepted schedule timestamp.
+     * @param cancellationReason Optional cancellation reason text.
+     * @return True when the transition succeeds; false for some failed database update paths.
+     * @throws std::invalid_argument On invalid ids, missing required fields, or illegal transitions.
+     * @throws std::runtime_error If actor/appointment is missing or actor is forbidden.
+     */
     bool applyAppointmentTransition(AppointmentId appointmentId,
                                     UserId actorUserId,
                                     UserRole actorRole,
                                     AppointmentStatus targetStatus,
                                     const std::optional<std::string> &scheduledAt = std::nullopt,
                                     const std::optional<std::string> &cancellationReason = std::nullopt);
-    /// @brief Directly set an appointment's status.
-    /// @param appointmentId Appointment id.
-    /// @param status New status.
-    /// @return True if update succeeds.
-    /// @throws std::invalid_argument If id is invalid.
+
+    /**
+     * @brief Updates appointment status directly.
+     *
+     * @details Provides a simple status-setter path without role-aware state
+     * transition checks.
+     *
+     * @param appointmentId Appointment identifier.
+     * @param status Status value to persist.
+     * @return True when update succeeds.
+     * @throws std::invalid_argument If appointmentId is invalid.
+     */
     bool updateAppointmentStatus(AppointmentId appointmentId, AppointmentStatus status);
 
     // ---- Job Tracking ----
 
-    /// @brief List all jobs for a customer.
-    /// @param customerId Customer user id.
-    /// @return Job DTO list.
-    /// @throws std::invalid_argument If id is invalid.
+    /**
+     * @brief Lists jobs for a customer.
+     *
+     * @details Retrieves customer job records, reuses getJobStatus for each job
+     * to include notes, and enriches vehicle-description display fields.
+     *
+     * @param customerId Customer user identifier.
+     * @return Job DTO list (possibly empty).
+     * @throws std::invalid_argument If customerId is invalid.
+     * @throws std::runtime_error If underlying job/vehicle lookups fail.
+     */
     std::vector<JobDTO> listJobs(UserId customerId);
-    /// @brief Get current job status and notes.
-    /// @param jobId Job id.
-    /// @return Job DTO with notes.
-    /// @throws std::invalid_argument If id is invalid.
-    /// @throws std::runtime_error If job is missing.
+
+    /**
+     * @brief Retrieves detailed status for one job.
+     *
+     * @details Loads job state and associated notes, then maps them into a
+     * customer-facing job DTO.
+     *
+     * @param jobId Job identifier.
+     * @return Job DTO including notes and timeline fields.
+     * @throws std::invalid_argument If jobId is invalid.
+     * @throws std::runtime_error If the job does not exist.
+     */
     JobDTO getJobStatus(JobId jobId);
 
     // ---- Reviews ----
 
-    /// @brief Submit a rating-only review for a completed job.
-    /// @param customerId Authenticated customer user id.
-    /// @param review Review payload.
-    /// @return Created review id.
-    /// @throws std::invalid_argument If payload is invalid.
+    /**
+     * @brief Submits a review for a completed, eligible job.
+     *
+     * @details Validates input payload and eligibility rules, derives mechanicId
+     * from the referenced job, and persists the review record.
+     *
+     * @param customerId Authenticated customer user identifier.
+     * @param review Review payload.
+     * @return Newly created review identifier.
+     * @throws std::invalid_argument If payload/eligibility validation fails.
+     * @throws std::runtime_error If the target job cannot be loaded.
+     */
     ReviewId submitReview(UserId customerId, const ReviewCreate &review);
-    /// @brief List all reviews written by a customer.
-    /// @param customerId Customer user id.
-    /// @return Review DTO list.
-    /// @throws std::invalid_argument If id is invalid.
+
+    /**
+     * @brief Lists reviews written by a customer.
+     *
+     * @details Maps review records from persistence into review DTOs for client
+     * consumption.
+     *
+     * @param customerId Customer user identifier.
+     * @return Review DTO list (possibly empty).
+     * @throws std::invalid_argument If customerId is invalid.
+     */
     std::vector<ReviewDTO> listMyReviews(UserId customerId);
 };
 

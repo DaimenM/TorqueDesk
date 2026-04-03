@@ -328,8 +328,8 @@ MechanicsHandler::listOpenJobs(MechanicId mechId, unsigned ver, bool ka,
 // GET /mechanics/{id}/completed-jobs
 net::awaitable<http::response<http::string_body>>
 MechanicsHandler::listCompletedJobs(MechanicId mechId, unsigned ver, bool ka,
-                               ServiceContext &ctx, net::thread_pool &pool,
-                               const std::optional<AuthInfo> &auth)
+                                    ServiceContext &ctx, net::thread_pool &pool,
+                                    const std::optional<AuthInfo> &auth)
 {
   // Same ownership guard as listOpenJobs — completed job history is private
   // to the mechanic and should not be readable by other parties.

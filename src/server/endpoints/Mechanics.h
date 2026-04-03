@@ -36,7 +36,7 @@ public:
         *   - 3 parts + GET + "completed-jobs"    → listCompletedJobs
         *   - 3 parts + GET + "appointments"      → listMechanicAppts
         *   - 3 parts + GET + "reviews"           → listMechanicReviews
-       *   - 3 parts + GET + "monthly-earnings"  → getMonthlyEarnings
+        *   - 3 parts + GET + "monthly-earnings"  → getMonthlyEarnings
         *
         * Returns 405 Method Not Allowed when the path is valid but the verb is
         * not recognised, and 404 Not Found for unknown path combinations.

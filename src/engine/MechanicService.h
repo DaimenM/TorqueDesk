@@ -1,7 +1,7 @@
 /**
  * @file MechanicService.h
- * @brief Business logic for mechanic operations — profile, appointments,
- *        job lifecycle, notes, and reviews.
+ * @brief Service-layer mechanic workflows for profiles, appointments, jobs,
+ *        labour items, and reviews.
  * @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
  */
 
@@ -14,187 +14,416 @@
 #include "Records.h"
 #include "DatabaseManager.h"
 
-
-
-/// @brief Service handling all mechanic-facing business logic.
-/// @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
-class MechanicService {
+/**
+ * @brief Coordinates mechanic-facing domain operations.
+ *
+ * @details MechanicService composes DatabaseManager operations into higher
+ * level workflows used by endpoints and tests: profile management, appointment
+ * triage, job lifecycle updates, labour tracking, and review views. It also
+ * enforces mechanic ownership checks before mutating appointment or job data.
+ *
+ * @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
+ */
+class MechanicService
+{
 
 private:
-    DatabaseManager& db; ///< shared DB instance
+    DatabaseManager &db; /**< Shared DatabaseManager dependency (non-owning). */
 
 public:
-    /// @brief Construct the mechanic service with a shared database manager.
-    /// @param db Shared DatabaseManager instance.
-    explicit MechanicService(DatabaseManager& db);
-    /// @brief Destroy the mechanic service.
+    /**
+     * @brief Constructs the mechanic service with a shared database manager.
+     *
+     * @details Stores a reference to the shared persistence layer used by all
+     * mechanic workflows.
+     *
+     * @param db Shared DatabaseManager instance.
+     * @return None.
+     */
+    explicit MechanicService(DatabaseManager &db);
+
+    /**
+     * @brief Destroys the mechanic service instance.
+     *
+     * @details Default destructor; no additional cleanup beyond referenced
+     * dependency lifetime managed externally.
+     *
+     * @return None.
+     */
     ~MechanicService();
 
     // profile
 
-    /// @brief Create a new mechanic profile linked to an existing user.
-    /// @param userId Mechanic user id.
-    /// @param profile Mechanic profile payload.
-    /// @return Mechanic id of the created profile.
-    /// @throws std::runtime_error If user is missing, role is invalid, or profile exists.
-    MechanicId createMechanicProfile(UserId userId, const MechanicCreate& profile);
-    /// @brief Fetch mechanic profile by user ID.
-    /// @param mechanicId Mechanic user id.
-    /// @return Mechanic profile DTO.
-    /// @throws std::runtime_error If profile is missing.
+    /**
+     * @brief Creates a mechanic profile for an existing mechanic user.
+     *
+     * @details Verifies the user exists, confirms role == MECHANIC, rejects
+     * duplicate profile creation, then persists profile fields through the
+     * database update path and returns the linked mechanic/user identifier.
+     *
+     * @param userId Mechanic user identifier.
+     * @param profile Mechanic profile creation payload.
+     * @return Created mechanic identifier.
+     * @throws std::runtime_error If user/role checks fail, profile already
+     *         exists, or persistence/readback fails.
+     */
+    MechanicId createMechanicProfile(UserId userId, const MechanicCreate &profile);
+
+    /**
+     * @brief Retrieves a mechanic profile by mechanic/user id.
+     *
+     * @details Loads profile fields and computes review aggregates
+     * (averageRating, reviewCount) from persisted review rows.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @return Mechanic profile DTO.
+     * @throws std::runtime_error If the profile cannot be found or persistence
+     *         access fails.
+     */
     MechanicDTO getMechanicProfile(MechanicId mechanicId);
-    /// @brief Update editable mechanic profile fields.
-    /// @param mechanicId Mechanic user id.
-    /// @param updates Profile updates.
-    /// @return True if update succeeds.
-    /// @throws std::runtime_error If profile is missing.
+
+    /**
+     * @brief Applies partial updates to an existing mechanic profile.
+     *
+     * @details Requires an existing mechanic row first, then maps the DTO
+     * update payload into database update fields.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param updates Partial profile updates.
+     * @return True when the update succeeds.
+     * @throws std::runtime_error If the profile is missing or persistence fails.
+     */
     bool updateMechanicProfile(MechanicId mechanicId, MechanicUpdateDTO updates);
 
     // appointments
 
-    /// @brief List pending appointment requests for a mechanic.
-    /// @param mechanicId Mechanic user id.
-    /// @return Appointment request list.
+    /**
+     * @brief Lists incoming appointment requests for a mechanic.
+     *
+     * @details Fetches all mechanic appointments and keeps only REQUESTED and
+     * RESCHEDULE_PROPOSED statuses. Each result is enriched with customer,
+     * vehicle, and best-effort symptom context fields.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @return Incoming appointment request DTO list.
+     * @throws std::runtime_error If database access fails.
+     */
     std::vector<AppointmentDTO> listIncomingRequests(MechanicId mechanicId);
-    /// @brief Accept a pending appointment request.
-    /// @param appointmentId Appointment id.
-    /// @return True if accepted.
-    /// @throws std::runtime_error If appointment is missing or in wrong state.
+
+    /**
+     * @brief Accepts a pending appointment request.
+     *
+     * @details Only REQUESTED appointments are accepted. The method wraps the
+     * status change to SCHEDULED in a transaction to keep future follow-up
+     * side-effects safe to add atomically.
+     *
+     * @param appointmentId Appointment identifier.
+     * @return True when acceptance succeeds; false when the status update did
+     *         not affect any row.
+     * @throws std::runtime_error If appointment is missing, in an invalid
+     *         source state, or persistence fails.
+     */
     bool AcceptAppointment(AppointmentId appointmentId);
-    /// @brief Decline an appointment with a note.
-    /// @param appointmentId Appointment id.
-    /// @param note Decline reason.
-    /// @return True if decline succeeds.
-    /// @throws std::runtime_error If appointment is missing or in wrong state.
+
+    /**
+     * @brief Declines a pending appointment request.
+     *
+     * @details Only REQUESTED appointments can be declined. Uses the dedicated
+     * cancellation path to persist status and decline reason together.
+     *
+     * @param appointmentId Appointment identifier.
+     * @param note Decline reason to persist in appointment note text.
+     * @return True when decline succeeds.
+     * @throws std::runtime_error If appointment is missing, in an invalid
+     *         source state, or persistence fails.
+     */
     bool declineAppointment(AppointmentId appointmentId, std::string note);
-    /// @brief Propose a new time slot for an appointment.
-    /// @param appointmentId Appointment id.
-    /// @param proposedSlot Proposed replacement time slot.
-    /// @param note Reschedule note.
-    /// @return True if reschedule succeeds.
-    /// @throws std::runtime_error If appointment is missing or in wrong state.
+
+    /**
+     * @brief Proposes a new time slot for an appointment.
+     *
+     * @details Allows transitions from REQUESTED or SCHEDULED to
+     * RESCHEDULE_PROPOSED while persisting proposedSlot.start and note text.
+     *
+     * @param appointmentId Appointment identifier.
+     * @param proposedSlot Proposed replacement slot (start timestamp used).
+     * @param note Reschedule note to persist.
+     * @return True when reschedule succeeds.
+     * @throws std::runtime_error If appointment is missing, in an invalid
+     *         source state, or persistence fails.
+     */
     bool RescheduleAppointment(AppointmentId appointmentId, TimeSlot proposedSlot, std::string note);
-    /// @brief List appointments within a date range.
-    /// @param mechanicId Mechanic user id.
-    /// @param dateRange Requested date range filter.
-    /// @return Appointment summary list.
+
+    /**
+     * @brief Lists appointments for a mechanic.
+     *
+     * @details Returns summary cards enriched with customer/vehicle labels.
+     * dateRange is currently accepted but not yet applied to filter rows.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param dateRange Requested date range filter (currently unused).
+     * @return Appointment summary DTO list.
+     * @throws std::runtime_error If database access fails.
+     */
     std::vector<AppointmentDTO> listAppointments(MechanicId mechanicId, DateRange dateRange);
-    /// @brief Get full details for a single appointment.
-    /// @param appointmentId Appointment id.
-    /// @return Enriched appointment details.
-    /// @throws std::runtime_error If appointment is missing.
+
+    /**
+     * @brief Retrieves full appointment detail for one appointment.
+     *
+     * @details Loads the base appointment row and enriches customer, vehicle,
+     * and best-effort symptom information for detail rendering.
+     *
+     * @param appointmentId Appointment identifier.
+     * @return Enriched appointment DTO.
+     * @throws std::runtime_error If appointment is missing or persistence fails.
+     */
     AppointmentDTO getAppointmentDetails(AppointmentId appointmentId);
 
     // jobs
 
-    /// @brief Create a new job from a confirmed appointment.
-    /// @param mechanicId Mechanic user id.
-    /// @param appointmentId Appointment id.
-    /// @return Created job id.
-    /// @throws std::runtime_error If ownership or appointment state checks fail.
+    /**
+     * @brief Starts a job from an appointment.
+     *
+     * @details Enforces mechanic ownership and appointment-state eligibility
+     * (CONFIRMED or SCHEDULED), then atomically creates a job row, transitions
+     * the appointment to IN_PROGRESS, and appends an initial work-order note.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param appointmentId Appointment identifier.
+     * @return Created job identifier.
+     * @throws std::runtime_error If ownership/state checks fail or persistence
+     *         operations fail.
+     */
     JobId startJobFromAppointment(MechanicId mechanicId, AppointmentId appointmentId);
-    /// @brief List all open (non-complete) jobs for a mechanic.
-    /// @param mechanicId Mechanic user id.
-    /// @return Open job list.
+
+    /**
+     * @brief Lists open (non-completed) jobs for a mechanic.
+     *
+     * @details Maps open job rows to card-style DTOs and enriches with customer
+     * and vehicle labels. isBlocked is currently a placeholder flag.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @return Open job DTO list.
+     * @throws std::runtime_error If database access fails.
+     */
     std::vector<JobDTO> listOpenJobs(MechanicId mechanicId);
-    /// @brief List all completed jobs for a mechanic.
-    /// @param mechanicId Mechanic user id.
-    /// @return Completed job list.
+
+    /**
+     * @brief Lists completed jobs for a mechanic.
+     *
+     * @details Maps completed jobs to DTO cards and enriches each card with
+     * customer/vehicle labels plus per-job customer rating when available.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @return Completed job DTO list.
+     * @throws std::runtime_error If database access fails.
+     */
     std::vector<JobDTO> listCompletedJobs(MechanicId mechanicId);
-    /// @brief Get mechanic earnings for the current UTC month.
-    /// @param mechanicId Mechanic user id.
-    /// @return Total labour earnings this month.
+
+    /**
+     * @brief Returns current-month labour earnings for a mechanic.
+     *
+     * @details Requires an existing mechanic profile, then delegates monthly
+     * labour subtotal aggregation to the database layer.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @return Total labour earnings for the current month.
+     * @throws std::runtime_error If the mechanic profile is missing or database
+     *         access fails.
+     */
     double getMonthlyEarnings(MechanicId mechanicId);
-    /// @brief Get full job details including notes.
-    /// @param jobId Job id.
-    /// @return Enriched job details.
-    /// @throws std::runtime_error If job is missing.
+
+    /**
+     * @brief Retrieves full job details.
+     *
+     * @details Returns core job fields, notes, customer/vehicle labels, labour
+     * items with aggregated totals, and customer rating metadata when present.
+     *
+     * @param jobId Job identifier.
+     * @return Enriched job DTO.
+     * @throws std::runtime_error If job is missing or persistence access fails.
+     */
     JobDTO getJob(JobId jobId);
-    /// @brief Advance a job to a new stage with progress and optional note.
-    /// @param mechanicId Mechanic user id.
-    /// @param jobId Job id.
-    /// @param stage New job stage.
-    /// @param percentCompleted New percent complete value.
-    /// @param note Optional update note.
-    /// @return True if update succeeds.
+
+    /**
+     * @brief Updates job stage/progress with an optional timeline note.
+     *
+     * @details Validates mechanic ownership, persists stage/progress, then
+     * appends an "update" note when note text is provided.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param jobId Job identifier.
+     * @param stage Target job stage.
+     * @param percentCompleted Target percent-complete value.
+     * @param note Optional progress note.
+     * @return True when update succeeds.
+     * @throws std::runtime_error If ownership checks or persistence fail.
+     */
     bool updateJobStage(MechanicId mechanicId, JobId jobId, JobStage stage, int percentCompleted, std::string note);
-    /// @brief Flag a job as blocked with reasoning.
-    /// @param mechanicId Mechanic user id.
-    /// @param jobId Job id.
-    /// @param reasoning Block reason.
-    /// @return True if update succeeds.
-    bool markJobBlocked(MechanicId mechanicId, JobId jobId, const std::string& reasoning);
-    /// @brief Mark a job as complete with a summary note.
-    /// @param mechanicId Mechanic user id.
-    /// @param jobId Job id.
-    /// @param completionSum Completion summary text.
-    /// @return True if completion succeeds.
-    bool markJobComplete(MechanicId mechanicId, JobId jobId, const std::string& completionSum);
+
+    /**
+     * @brief Marks a job as blocked.
+     *
+     * @details Validates ownership, writes a blocked sentinel state
+     * (REPAIR stage with -1 progress), and appends a "blocked" note.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param jobId Job identifier.
+     * @param reasoning Block reason text.
+     * @return True when update succeeds.
+     * @throws std::runtime_error If ownership checks or persistence fail.
+     */
+    bool markJobBlocked(MechanicId mechanicId, JobId jobId, const std::string &reasoning);
+
+    /**
+     * @brief Marks a job as complete and records completion summary.
+     *
+     * @details Validates ownership, marks job DONE, appends a completion note,
+     * and synchronizes the linked appointment status to COMPLETED.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param jobId Job identifier.
+     * @param completionSum Completion summary text.
+     * @return True when completion succeeds.
+     * @throws std::runtime_error If ownership checks or persistence fail.
+     */
+    bool markJobComplete(MechanicId mechanicId, JobId jobId, const std::string &completionSum);
 
     // job notes
 
-    /// @brief Add a note to a job's activity log.
-    /// @param mechanicId Mechanic user id.
-    /// @param jobId Job id.
-    /// @param text Note text.
-    /// @return Created job note id.
-    JobNoteId addJobNote(MechanicId mechanicId, JobId jobId, const std::string& text);
-    /// @brief List all notes for a job.
-    /// @param jobId Job id.
-    /// @return Job note list.
+    /**
+     * @brief Appends a note to a job timeline.
+     *
+     * @details Enforces mechanic ownership and stores note text as an "update"
+     * typed job note.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param jobId Job identifier.
+     * @param text Note text.
+     * @return Created job note identifier.
+     * @throws std::runtime_error If ownership checks or persistence fail.
+     */
+    JobNoteId addJobNote(MechanicId mechanicId, JobId jobId, const std::string &text);
+
+    /**
+     * @brief Lists notes for a job.
+     *
+     * @details Maps stored job-note rows into note DTOs in database order.
+     *
+     * @param jobId Job identifier.
+     * @return Job note DTO list.
+     * @throws std::runtime_error If persistence access fails.
+     */
     std::vector<JobNoteDTO> listJobNotes(JobId jobId);
 
     // job labour items
 
-    /// @brief Add a labour line-item to a job.
-    /// @param mechanicId Mechanic user id.
-    /// @param jobId Job id.
-    /// @param description Labour description.
-    /// @param hours Labour hours.
-    /// @param ratePerHour Hourly rate.
-    /// @return Created labour item id.
+    /**
+     * @brief Adds a labour line-item to a job.
+     *
+     * @details Validates mechanic ownership, inserts the labour item, then
+     * appends an auto-generated update note describing the labour addition.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param jobId Job identifier.
+     * @param description Labour description.
+     * @param hours Labour hours.
+     * @param ratePerHour Hourly rate.
+     * @return Created labour item identifier.
+     * @throws std::runtime_error If ownership checks or persistence fail.
+     */
     LabourItemId addLabourItem(MechanicId mechanicId, JobId jobId,
                                const std::string &description, double hours, double ratePerHour);
-    /// @brief List all labour items for a job.
-    /// @param jobId Job id.
-    /// @return Labour item list.
+
+    /**
+     * @brief Lists labour items recorded for a job.
+     *
+     * @details Maps persisted labour rows into DTOs, preserving stored subtotal
+     * and created timestamp fields.
+     *
+     * @param jobId Job identifier.
+     * @return Labour item DTO list.
+     * @throws std::runtime_error If persistence access fails.
+     */
     std::vector<LabourItemDTO> listLabourItems(JobId jobId);
-    /// @brief Delete a labour item from a job.
-    /// @param mechanicId Mechanic user id.
-    /// @param jobId Job id.
-    /// @param itemId Labour item id.
-    /// @return True if deletion succeeds.
+
+    /**
+     * @brief Deletes a labour item from a job.
+     *
+     * @details Validates mechanic ownership of the job, then deletes by itemId
+     * through the database layer.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param jobId Job identifier.
+     * @param itemId Labour item identifier.
+     * @return True when deletion succeeds.
+     * @throws std::runtime_error If ownership checks or persistence fail.
+     */
     bool deleteLabourItem(MechanicId mechanicId, JobId jobId, LabourItemId itemId);
 
     // reviews
 
-    /// @brief List all reviews received by this mechanic.
-    /// @param mechanicId Mechanic user id.
-    /// @return Review list.
+    /**
+     * @brief Lists reviews received by a mechanic.
+     *
+     * @details Maps mechanic review rows to DTOs and enriches each item with
+     * customer display name when available.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @return Review DTO list.
+     * @throws std::runtime_error If persistence access fails.
+     */
     std::vector<ReviewDTO> listMyReviews(MechanicId mechanicId);
 
     // internal helpers
 
-    /// @brief Throw if mechanic doesn't own the appointment.
-    /// @param mechanicId Mechanic user id.
-    /// @param appointmentId Appointment id.
-    /// @throws std::runtime_error If appointment is missing or belongs to another mechanic.
+    /**
+     * @brief Validates mechanic ownership of an appointment.
+     *
+     * @details Loads the appointment row and throws when missing or owned by a
+     * different mechanic.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param appointmentId Appointment identifier.
+     * @return None.
+     * @throws std::runtime_error If appointment is missing or not owned by the mechanic.
+     */
     void validateMechanicOwnAppointment(MechanicId mechanicId, AppointmentId appointmentId);
-    /// @brief Throw if mechanic doesn't own the job.
-    /// @param mechanicId Mechanic user id.
-    /// @param jobId Job id.
-    /// @throws std::runtime_error If job is missing or belongs to another mechanic.
-    void validateMechanicOwnsJob(MechanicId mechanicId, JobId jobId);
-    /// @brief Return the default job stage progression.
-    /// @return Default ordered stage list.
-    std::vector<JobStage> buildDefaultStages();
-    /// @brief Search mechanics by filter criteria.
-    /// @param filters Search filters.
-    /// @return Mechanic profile summaries.
-    std::vector<MechanicDTO> searchMechanics(const MechanicSearchFilter &filters); 
 
+    /**
+     * @brief Validates mechanic ownership of a job.
+     *
+     * @details Loads the job row and throws when missing or owned by a
+     * different mechanic.
+     *
+     * @param mechanicId Mechanic user identifier.
+     * @param jobId Job identifier.
+     * @return None.
+     * @throws std::runtime_error If job is missing or not owned by the mechanic.
+     */
+    void validateMechanicOwnsJob(MechanicId mechanicId, JobId jobId);
+
+    /**
+     * @brief Returns the default stage progression used by mechanic workflows.
+     *
+     * @details Provides the canonical stage order used by progression-related
+     * UI or service logic. Currently returned as a static sequence.
+     *
+     * @return Ordered job stage list.
+     */
+    std::vector<JobStage> buildDefaultStages();
+
+    /**
+     * @brief Searches mechanics by filter criteria.
+     *
+     * @details Delegates filtering to persistence and enriches each resulting
+     * mechanic profile summary with review aggregates.
+     *
+     * @param filters Mechanic search filters.
+     * @return Mechanic profile summary DTOs.
+     * @throws std::runtime_error If persistence access fails.
+     */
+    std::vector<MechanicDTO> searchMechanics(const MechanicSearchFilter &filters);
 };
 
-
-
-#endif //MECHANICSERVICE_H
+#endif // MECHANICSERVICE_H

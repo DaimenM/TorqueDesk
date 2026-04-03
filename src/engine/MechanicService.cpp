@@ -18,7 +18,8 @@ MechanicService::~MechanicService() = default;
 
 MechanicId MechanicService::createMechanicProfile(UserId userId, const MechanicCreate &profile)
 {
-    // load user and verify this account is mechanic typed
+    // Profile creation is tied to an existing user row and role; this prevents
+    // creating mechanic records for unrelated account types.
     std::cout << "Creating mechanic profile for userId: " << userId << std::endl;
     auto user = db.getUserRecordById(userId);
     if (!user.has_value())
@@ -31,14 +32,16 @@ MechanicId MechanicService::createMechanicProfile(UserId userId, const MechanicC
         throw std::runtime_error("User is not a mechanic");
     }
 
-    // block duplicate profile creation
+    // Reject second profile creation attempts explicitly instead of silently
+    // updating existing records, so onboarding remains a one-time flow.
     auto existing = db.getMechanicByUserId(userId);
     if (existing.has_value())
     {
         throw std::runtime_error("Mechanic profile has already been created");
     }
 
-    // map create dto into update shape used by db layer
+    // DatabaseManager exposes profile writes through MechanicUpdate, so map
+    // the create payload into that shape before persisting.
     MechanicUpdate update;
     update.specialties = profile.specialties;
     update.displayName = profile.displayName;
@@ -56,7 +59,7 @@ MechanicId MechanicService::createMechanicProfile(UserId userId, const MechanicC
         throw std::runtime_error("Failed to retreat mechanic's profile");
     }
 
-    // mechanic id is the linked user id in this model
+    // In this schema mechanic identity is keyed by the user id.
     return mechanic->userId;
 }
 
@@ -71,7 +74,7 @@ MechanicDTO MechanicService::getMechanicProfile(MechanicId mechanicId)
 
     auto reviews = db.listReviewsForMechanic(mechanicId);
 
-    // compute average rating from review rows
+    // Average rating is derived from persisted review rows at read time.
     double avgRating = 0.0;
     if (!reviews.empty())
     {
@@ -98,6 +101,7 @@ MechanicDTO MechanicService::getMechanicProfile(MechanicId mechanicId)
 
 bool MechanicService::updateMechanicProfile(MechanicId mechanicId, MechanicUpdateDTO updates)
 {
+    // Keep "update" semantics strict: profile must already exist.
     auto mechanic = db.getMechanicByUserId(mechanicId);
     if (!mechanic.has_value())
     {
@@ -115,7 +119,8 @@ bool MechanicService::updateMechanicProfile(MechanicId mechanicId, MechanicUpdat
 
 std::vector<MechanicDTO> MechanicService::searchMechanics(const MechanicSearchFilter &filters)
 {
-    // pass filters directly to db then map records to dto
+    // Filtering is delegated to DB; this layer is responsible for DTO mapping
+    // and review aggregate enrichment.
     try
     {
         auto records = db.searchMechanics(filters);
@@ -132,6 +137,7 @@ std::vector<MechanicDTO> MechanicService::searchMechanics(const MechanicSearchFi
             dto.hourlyRate = rec.hourlyRate;
             dto.specialties = rec.specialties;
 
+            // Aggregate rating metadata per mechanic for search result cards.
             auto reviews = db.listReviewsForMechanic(rec.userId);
             if (!reviews.empty())
             {
@@ -151,16 +157,17 @@ std::vector<MechanicDTO> MechanicService::searchMechanics(const MechanicSearchFi
     }
     catch (const SQLite::Exception &e)
     {
+        // Defensive catch for DB-layer exceptions surfaced during query/mapping.
         throw std::runtime_error(std::string("searchMechanics failed: ") + e.what());
     }
 }
 
 std::vector<AppointmentDTO> MechanicService::listIncomingRequests(MechanicId mechanicId)
 {
-    // load all mechanic appointments then keep request-like states
+    // Start from all mechanic appointments, then keep only request-review states.
     auto appointments = db.listAppointmentsForMechanic(mechanicId);
 
-    // include new requests and pending counter proposals
+    // Incoming queue includes brand-new requests and pending reschedule proposals.
     std::vector<AppointmentDTO> requests;
     for (const auto &appt : appointments)
     {
@@ -176,7 +183,7 @@ std::vector<AppointmentDTO> MechanicService::listIncomingRequests(MechanicId mec
             view.scheduledAt = appt.scheduledAt;
             view.note = appt.note;
 
-            // enrich with customer contact fields
+            // Enrich cards with customer identity fields for triage UI.
             auto customer = db.getUserRecordById(appt.customerId);
             if (customer.has_value())
             {
@@ -184,7 +191,7 @@ std::vector<AppointmentDTO> MechanicService::listIncomingRequests(MechanicId mec
                 view.customerEmail = customer->email;
             }
 
-            // enrich with vehicle summary text
+            // Build short vehicle descriptor for appointment list display.
             auto vehicle = db.getVehicleById(appt.vehicleId);
             if (vehicle.has_value())
             {
@@ -192,7 +199,8 @@ std::vector<AppointmentDTO> MechanicService::listIncomingRequests(MechanicId mec
                 view.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
             }
 
-            // symptom form fetch is best effort
+            // Symptom form lookup is best effort; missing/legacy rows should not
+            // block incoming-request rendering.
             if (appt.symptomFormId > 0)
             {
                 try
@@ -219,7 +227,7 @@ std::vector<AppointmentDTO> MechanicService::listIncomingRequests(MechanicId mec
 bool MechanicService::AcceptAppointment(AppointmentId appointmentId)
 {
 
-    // appointment must exist and still be requested
+    // Only REQUESTED appointments can be accepted by this flow.
     auto appt = db.getAppointmentById(appointmentId);
 
     if (!appt.has_value())
@@ -232,7 +240,8 @@ bool MechanicService::AcceptAppointment(AppointmentId appointmentId)
         throw std::runtime_error("Appointment was not requested");
     }
 
-    // keep status change atomic in case more steps are added later
+    // Keep acceptance transactional so future side effects can be added without
+    // risking partial writes.
     db.beginTransaction();
     try
     {
@@ -257,7 +266,8 @@ bool MechanicService::AcceptAppointment(AppointmentId appointmentId)
 
 bool MechanicService::declineAppointment(AppointmentId appointmentId, std::string reason)
 {
-    // decline is only valid from requested state
+    // Decline is valid only from REQUESTED to prevent cancelling already
+    // scheduled/in-progress appointments through this narrow path.
     auto appt = db.getAppointmentById(appointmentId);
 
     if (!appt.has_value())
@@ -275,7 +285,7 @@ bool MechanicService::declineAppointment(AppointmentId appointmentId, std::strin
 
 bool MechanicService::RescheduleAppointment(AppointmentId appointmentId, TimeSlot proposedSlot, std::string note)
 {
-    // only requested or scheduled appointments can be moved
+    // Reschedule proposals are allowed from REQUESTED or SCHEDULED states.
     auto appt = db.getAppointmentById(appointmentId);
     if (!appt.has_value())
     {
@@ -287,7 +297,8 @@ bool MechanicService::RescheduleAppointment(AppointmentId appointmentId, TimeSlo
         throw std::runtime_error("Appointment cannot be rescheduled in its current state");
     }
 
-    // stores proposed slot start and note while status moves to proposed
+    // DB helper stores proposed start time + note and transitions status to
+    // RESCHEDULE_PROPOSED in one update.
     db.rescheduleAppointment(appointmentId, proposedSlot.start, note);
 
     return true;
@@ -295,15 +306,15 @@ bool MechanicService::RescheduleAppointment(AppointmentId appointmentId, TimeSlo
 
 std::vector<AppointmentDTO> MechanicService::listAppointments(MechanicId mechanicId, DateRange dateRange)
 {
-
-    // dateRange is currently unused until filtering is implemented
+    // dateRange is accepted for API compatibility; filtering is not yet applied
+    // in this service method.
+    (void)dateRange;
     auto appts = db.listAppointmentsForMechanic(mechanicId);
 
     std::vector<AppointmentDTO> sums;
     for (const auto &appt : appts)
     {
-        // todo apply date range filtering
-
+        // Build lightweight appointment summaries for list views.
         AppointmentDTO summary;
         summary.appointmentId = appt.appointmentId;
         summary.mechanicId = appt.mechanicId;
@@ -329,7 +340,7 @@ std::vector<AppointmentDTO> MechanicService::listAppointments(MechanicId mechani
 
 AppointmentDTO MechanicService::getAppointmentDetails(AppointmentId appointmentId)
 {
-    // load base appointment row then enrich related data
+    // Fetch base appointment first, then enrich with linked customer/vehicle/form.
     auto appt = db.getAppointmentById(appointmentId);
     if (!appt.has_value())
     {
@@ -362,7 +373,8 @@ AppointmentDTO MechanicService::getAppointmentDetails(AppointmentId appointmentI
 
     if (appt->symptomFormId > 0)
     {
-        // symptom form may be missing for older appointments
+        // Symptom details are optional enrichment and should not fail the full
+        // appointment detail response.
         try
         {
             auto form = db.getSymptomFormById(appt->symptomFormId);
@@ -382,7 +394,8 @@ AppointmentDTO MechanicService::getAppointmentDetails(AppointmentId appointmentI
 
 JobId MechanicService::startJobFromAppointment(MechanicId mechanicId, AppointmentId appointmentId)
 {
-    // enforce ownership before opening a job
+    // Ownership guard prevents mechanics from opening jobs for appointments that
+    // are not assigned to them.
     validateMechanicOwnAppointment(mechanicId, appointmentId);
 
     auto appt = db.getAppointmentById(appointmentId);
@@ -396,18 +409,18 @@ JobId MechanicService::startJobFromAppointment(MechanicId mechanicId, Appointmen
         throw std::runtime_error("Can only start job from confirmed or scheduled appointment");
     }
 
-    // job row and appointment status must move together
+    // Job creation and appointment transition must remain atomic.
     db.beginTransaction();
 
     try
     {
-        // create job row from appointment data
+        // Create initial job row seeded from appointment identifiers.
         JobId jobid = db.createJobFromAppointment(appointmentId);
 
-        // transition appointment to in progress once job starts
+        // Keep appointment lifecycle aligned with active work state.
         db.updateAppointmentStatus(appointmentId, AppointmentStatus::IN_PROGRESS);
 
-        // keep initial received stage until mechanic advances it
+        // Add explicit work-order note so the timeline records service start.
         db.addJobNote(jobid, "update", "Work order opened; awaiting vehicle drop-off");
 
         db.commit();
@@ -422,7 +435,7 @@ JobId MechanicService::startJobFromAppointment(MechanicId mechanicId, Appointmen
 
 std::vector<JobDTO> MechanicService::listOpenJobs(MechanicId mechanicId)
 {
-    // open jobs exclude completed stage in db query
+    // Open jobs exclude DONE stage in the DB query.
     auto jobs = db.listOpenJobsForMechanic(mechanicId);
 
     std::vector<JobDTO> cards;
@@ -434,14 +447,14 @@ std::vector<JobDTO> MechanicService::listOpenJobs(MechanicId mechanicId)
         card.mechanicId = job.mechanicId;
         card.appointmentId = job.appointmentId;
 
-        // enrich with customer label
+        // Enrich list cards with customer label.
         auto customer = db.getUserRecordById(job.customerId);
         if (customer.has_value())
         {
             card.customerName = customer->name;
         }
 
-        // enrich with vehicle label
+        // Enrich list cards with compact vehicle label.
         auto vehicle = db.getVehicleById(job.vehicleId);
         if (vehicle.has_value())
         {
@@ -451,7 +464,8 @@ std::vector<JobDTO> MechanicService::listOpenJobs(MechanicId mechanicId)
         card.currentStage = job.stage;
         card.percentComplete = job.percentComplete;
         card.startedAt = job.startedAt;
-        card.isBlocked = false; // TODO: determine from stage
+        // Blocking state is not derived yet; keep default false for now.
+        card.isBlocked = false;
 
         cards.push_back(card);
     }
@@ -461,10 +475,11 @@ std::vector<JobDTO> MechanicService::listOpenJobs(MechanicId mechanicId)
 
 std::vector<JobDTO> MechanicService::listCompletedJobs(MechanicId mechanicId)
 {
-    // completed jobs are fetched directly from db
+    // Completed jobs come from stage == DONE query, then are enriched locally.
     auto jobs = db.listCompletedJobsForMechanic(mechanicId);
     auto reviews = db.listReviewsForMechanic(mechanicId);
 
+    // Pre-index ratings by job for O(1) lookup during DTO mapping.
     std::unordered_map<JobId, double> ratingByJobId;
     ratingByJobId.reserve(reviews.size());
     for (const auto &review : reviews)
@@ -513,6 +528,7 @@ std::vector<JobDTO> MechanicService::listCompletedJobs(MechanicId mechanicId)
 
 double MechanicService::getMonthlyEarnings(MechanicId mechanicId)
 {
+    // Validate mechanic profile existence before aggregate lookup.
     auto mechanic = db.getMechanicByUserId(mechanicId);
     if (!mechanic.has_value())
     {
@@ -524,7 +540,8 @@ double MechanicService::getMonthlyEarnings(MechanicId mechanicId)
 
 JobDTO MechanicService::getJob(JobId jobId)
 {
-    // build full job view with notes and labour totals
+    // Build a full detail view by combining job core data, notes, labour,
+    // customer/vehicle labels, and optional review rating.
     auto job = db.getJobById(jobId);
     if (!job.has_value())
     {
@@ -541,7 +558,7 @@ JobDTO MechanicService::getJob(JobId jobId)
     details.startedAt = job->startedAt;
     details.completedAt = job->completedAt;
 
-    // load job notes in stored order
+    // Job notes are returned in persisted chronological order.
     auto noteRecords = db.listJobNotes(job->id);
     for (const auto &nr : noteRecords)
     {
@@ -553,7 +570,7 @@ JobDTO MechanicService::getJob(JobId jobId)
         details.notes.push_back(noteDto);
     }
 
-    // enrich with customer summary
+    // Enrich with customer identity fields used in mechanic UI.
     auto customer = db.getUserRecordById(job->customerId);
     if (customer.has_value())
     {
@@ -561,14 +578,14 @@ JobDTO MechanicService::getJob(JobId jobId)
         details.customerEmail = customer->email;
     }
 
-    // enrich with vehicle summary
+    // Add compact vehicle description for context.
     auto vehicle = db.getVehicleById(job->vehicleId);
     if (vehicle.has_value())
     {
         details.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
     }
 
-    // load labour items and accumulate totals
+    // Map labour entries and accumulate total hours/cost for invoice preview.
     auto labourRecords = db.listLabourItems(job->id);
     for (const auto &lr : labourRecords)
     {
@@ -600,7 +617,7 @@ JobDTO MechanicService::getJob(JobId jobId)
 
 bool MechanicService::updateJobStage(MechanicId mechanicId, JobId jobId, JobStage stage, int percentCompleted, std::string note)
 {
-    // only owner mechanic can move job stages
+    // Only the owning mechanic may advance stage/progress.
     validateMechanicOwnsJob(mechanicId, jobId);
 
     bool success = db.updateJobStage(jobId, stage, percentCompleted);
@@ -608,7 +625,7 @@ bool MechanicService::updateJobStage(MechanicId mechanicId, JobId jobId, JobStag
     {
         if (!note.empty())
         {
-            // optional note is appended to job history
+            // Optional note keeps human-readable context in the job timeline.
             db.addJobNote(jobId, "update", note);
         }
     }
@@ -620,7 +637,7 @@ bool MechanicService::markJobBlocked(MechanicId mechanicId, JobId jobId, const s
 {
     validateMechanicOwnsJob(mechanicId, jobId);
 
-    // blocked state is encoded as repair stage with -1 percent
+    // Current data model encodes blocked via stage/progress sentinel plus note.
     bool success = db.updateJobStage(jobId, JobStage::REPAIR, -1);
     if (success)
     {
@@ -633,12 +650,14 @@ bool MechanicService::markJobComplete(MechanicId mechanicId, JobId jobId, const 
 {
     validateMechanicOwnsJob(mechanicId, jobId);
 
+    // Completion updates job terminal fields in DB and then appends timeline
+    // context + appointment lifecycle synchronization.
     bool success = db.markJobComplete(jobId);
     if (success)
     {
         db.addJobNote(jobId, "completion", completionSummary);
 
-        // keep appointment lifecycle in sync with job completion
+        // Keep appointment lifecycle aligned when linked appointment exists.
         auto job = db.getJobById(jobId);
         if (job.has_value())
         {
@@ -657,6 +676,7 @@ JobNoteId MechanicService::addJobNote(MechanicId mechanicId, JobId jobId, const 
 
 std::vector<JobNoteDTO> MechanicService::listJobNotes(JobId jobId)
 {
+    // Straight record-to-DTO projection for timeline rendering.
     auto noteRecords = db.listJobNotes(jobId);
     std::vector<JobNoteDTO> notes;
     for (const auto &nr : noteRecords)
@@ -676,11 +696,12 @@ std::vector<JobNoteDTO> MechanicService::listJobNotes(JobId jobId)
 LabourItemId MechanicService::addLabourItem(MechanicId mechanicId, JobId jobId,
                                             const std::string &description, double hours, double ratePerHour)
 {
+    // Labour writes are mechanic-owned operations tied to the job lifecycle.
     validateMechanicOwnsJob(mechanicId, jobId);
 
     auto itemId = db.addLabourItem(jobId, description, hours, ratePerHour);
 
-    // append labour entry to notes so timeline stays complete
+    // Mirror labour additions into job notes so timeline/history stays complete.
     double subtotal = hours * ratePerHour;
     std::string noteText = "Labour added: " + description +
                            " (" + std::to_string(hours) + "h @ $" +
@@ -693,6 +714,7 @@ LabourItemId MechanicService::addLabourItem(MechanicId mechanicId, JobId jobId,
 
 std::vector<LabourItemDTO> MechanicService::listLabourItems(JobId jobId)
 {
+    // Map persisted labour rows directly to DTOs.
     auto records = db.listLabourItems(jobId);
     std::vector<LabourItemDTO> items;
     for (const auto &rec : records)
@@ -711,6 +733,7 @@ std::vector<LabourItemDTO> MechanicService::listLabourItems(JobId jobId)
 
 bool MechanicService::deleteLabourItem(MechanicId mechanicId, JobId jobId, LabourItemId itemId)
 {
+    // Ownership check is performed against job; deletion itself is by item id.
     validateMechanicOwnsJob(mechanicId, jobId);
     return db.deleteLabourItem(itemId);
 }
@@ -719,6 +742,7 @@ bool MechanicService::deleteLabourItem(MechanicId mechanicId, JobId jobId, Labou
 
 std::vector<ReviewDTO> MechanicService::listMyReviews(MechanicId mechanicId)
 {
+    // Review list is enriched with customer names for mechanic-facing UI.
     auto reviews = db.listReviewsForMechanic(mechanicId);
 
     std::vector<ReviewDTO> summaries;
@@ -732,7 +756,7 @@ std::vector<ReviewDTO> MechanicService::listMyReviews(MechanicId mechanicId)
         summary.rating = review.rating;
         summary.createdAt = review.createdAt;
 
-        // add customer name for review display
+        // Customer lookup is best effort; missing rows keep name empty.
         auto customer = db.getUserRecordById(review.customerId);
         if (customer.has_value())
         {
@@ -749,6 +773,7 @@ std::vector<ReviewDTO> MechanicService::listMyReviews(MechanicId mechanicId)
 
 void MechanicService::validateMechanicOwnAppointment(MechanicId mechanicId, AppointmentId appointmentId)
 {
+    // Centralized guard used by appointment-to-job and appointment action flows.
     auto appt = db.getAppointmentById(appointmentId);
     if (!appt.has_value())
     {
@@ -763,6 +788,7 @@ void MechanicService::validateMechanicOwnAppointment(MechanicId mechanicId, Appo
 
 void MechanicService::validateMechanicOwnsJob(MechanicId mechanicId, JobId jobId)
 {
+    // Centralized guard to prevent cross-mechanic job mutations.
     auto job = db.getJobById(jobId);
     if (!job.has_value())
     {
@@ -777,7 +803,7 @@ void MechanicService::validateMechanicOwnsJob(MechanicId mechanicId, JobId jobId
 
 std::vector<JobStage> MechanicService::buildDefaultStages()
 {
-    // default stage order used by mechanic workflow
+    // Canonical mechanic progression order; currently unused in this file.
     return {
         JobStage::DIAGNOSTICS,
         JobStage::PARTS,

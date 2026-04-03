@@ -201,10 +201,10 @@ protected:
   };
 
   /**
-    * @brief Create all prerequisite entities and create a job from appointment data.
+   * @brief Create all prerequisite entities and create a job from appointment data.
    *
    * Creates a customer, mechanic with profile, vehicle, symptom form,
-    * confirmed appointment, and creates a job from it.
+   * confirmed appointment, and creates a job from it.
    *
    * @param db  Active DatabaseManager instance.
    * @param svc MechanicService instance.

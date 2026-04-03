@@ -53,16 +53,16 @@ ProfilePage::ProfilePage(TorqueNetworkManager *network, QWidget *parent)
     auto *form = new QFormLayout();
     form->setSpacing(10);
     m_fullNameValue = new QLabel(tr("Loading..."), m_overviewPage);
-    m_emailValue    = new QLabel(tr("Loading..."), m_overviewPage);
-    m_phoneValue    = new QLabel(tr("Loading..."), m_overviewPage);
-    form->addRow(tr("Name"),  m_fullNameValue);
+    m_emailValue = new QLabel(tr("Loading..."), m_overviewPage);
+    m_phoneValue = new QLabel(tr("Loading..."), m_overviewPage);
+    form->addRow(tr("Name"), m_fullNameValue);
     form->addRow(tr("Email"), m_emailValue);
     form->addRow(tr("Phone"), m_phoneValue);
     ol->addLayout(form);
 
     // Mechanic-only section
     m_mechanicSection = new QWidget(m_overviewPage);
-    auto *mechOuter   = new QVBoxLayout(m_mechanicSection);
+    auto *mechOuter = new QVBoxLayout(m_mechanicSection);
     mechOuter->setContentsMargins(0, 0, 0, 0);
     mechOuter->setSpacing(10);
 
@@ -80,12 +80,12 @@ ProfilePage::ProfilePage(TorqueNetworkManager *network, QWidget *parent)
     auto *mechForm = new QFormLayout();
     mechForm->setContentsMargins(0, 0, 0, 0);
     mechForm->setSpacing(10);
-    m_shopNameValue    = new QLabel(m_mechanicSection);
-    m_hourlyRateValue  = new QLabel(m_mechanicSection);
+    m_shopNameValue = new QLabel(m_mechanicSection);
+    m_hourlyRateValue = new QLabel(m_mechanicSection);
     m_specialtiesValue = new QLabel(m_mechanicSection);
     m_monthlyEarningsValue = new QLabel(tr("Loading..."), m_mechanicSection);
     m_specialtiesValue->setWordWrap(true);
-    mechForm->addRow(tr("Shop name"),   m_shopNameValue);
+    mechForm->addRow(tr("Shop name"), m_shopNameValue);
     mechForm->addRow(tr("Hourly rate"), m_hourlyRateValue);
     mechForm->addRow(tr("Specialties"), m_specialtiesValue);
     mechForm->addRow(tr("This month"), m_monthlyEarningsValue);
@@ -111,8 +111,8 @@ ProfilePage::ProfilePage(TorqueNetworkManager *network, QWidget *parent)
     m_stack->addWidget(m_overviewPage);
     m_stack->addWidget(m_editProfilePage);
 
-    connect(m_editButton, &QPushButton::clicked,  this, &ProfilePage::showEditProfile);
-    connect(m_backButton, &QPushButton::clicked,  this, &ProfilePage::backRequested);
+    connect(m_editButton, &QPushButton::clicked, this, &ProfilePage::showEditProfile);
+    connect(m_backButton, &QPushButton::clicked, this, &ProfilePage::backRequested);
     connect(m_editProfilePage, &EditProfilePage::saveSucceeded, this, &ProfilePage::loadProfile);
     connect(m_editProfilePage, &EditProfilePage::backRequested, this, &ProfilePage::showOverview);
 
@@ -123,7 +123,7 @@ ProfilePage::~ProfilePage() = default;
 
 void ProfilePage::setCurrentUser(UserId userId, UserRole role)
 {
-    m_userId   = userId;
+    m_userId = userId;
     m_userRole = role;
     if (m_editProfilePage)
         m_editProfilePage->setCurrentUser(userId, role);
@@ -148,8 +148,10 @@ void ProfilePage::showEditProfile()
 
 void ProfilePage::fetchOverviewData()
 {
-    if (!m_network) return;
-    if (m_userId <= 0) {
+    if (!m_network)
+        return;
+    if (m_userId <= 0)
+    {
         m_errorLabel->setText(tr("No authenticated user."));
         m_errorLabel->setVisible(true);
         return;
@@ -168,7 +170,8 @@ void ProfilePage::fetchOverviewData()
     connect(reply, &QNetworkReply::finished, this, &ProfilePage::onProfileLoaded);
 
     // Fetch role-specific data on separate endpoints
-    if (m_userRole == UserRole::MECHANIC) {
+    if (m_userRole == UserRole::MECHANIC)
+    {
         QNetworkReply *mReply = m_network->get(QString("/mechanics/%1").arg(m_userId));
         connect(mReply, &QNetworkReply::finished, this, &ProfilePage::onMechanicLoaded);
 
@@ -180,10 +183,12 @@ void ProfilePage::fetchOverviewData()
 void ProfilePage::onProfileLoaded()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
-    if (reply->error() != QNetworkReply::NoError) {
+    if (reply->error() != QNetworkReply::NoError)
+    {
         m_errorLabel->setText(tr("Failed to load profile."));
         m_errorLabel->setVisible(true);
         m_fullNameValue->setText("N/A");
@@ -196,17 +201,19 @@ void ProfilePage::onProfileLoaded()
     qDebug() << "Profile overview JSON:" << p;
 
     setField(m_fullNameValue, p["fullName"].toString());
-    setField(m_emailValue,    p["email"].toString());
-    setField(m_phoneValue,    p["phone"].toString());
+    setField(m_emailValue, p["email"].toString());
+    setField(m_phoneValue, p["phone"].toString());
 }
 
 void ProfilePage::onMechanicLoaded()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
-    if (reply->error() != QNetworkReply::NoError) {
+    if (reply->error() != QNetworkReply::NoError)
+    {
         qDebug() << "Mechanic overview load failed:" << reply->errorString();
         return;
     }
@@ -232,10 +239,12 @@ void ProfilePage::onMechanicLoaded()
 void ProfilePage::onMonthlyEarningsLoaded()
 {
     auto *reply = qobject_cast<QNetworkReply *>(sender());
-    if (!reply) return;
+    if (!reply)
+        return;
     reply->deleteLater();
 
-    if (reply->error() != QNetworkReply::NoError) {
+    if (reply->error() != QNetworkReply::NoError)
+    {
         qDebug() << "Monthly earnings load failed:" << reply->errorString();
         if (m_monthlyEarningsValue)
             m_monthlyEarningsValue->setText("N/A");

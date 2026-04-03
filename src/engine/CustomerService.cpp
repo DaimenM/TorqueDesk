@@ -16,7 +16,8 @@ CustomerService::CustomerService(DatabaseManager *db, RatingEngine &ratingEngine
 																 CustomerValidator &validator)
 		: db(db), ratingEngine(ratingEngine), validator(validator)
 {
-	// ensure db is not null
+	// Service methods dereference db on nearly every path; fail fast at
+	// construction so runtime request handling never operates with a null DB.
 	if (!this->db)
 	{
 		throw std::invalid_argument("CustomerService: db is null");
@@ -25,7 +26,8 @@ CustomerService::CustomerService(DatabaseManager *db, RatingEngine &ratingEngine
 
 VehicleId CustomerService::addVehicle(UserId customerId, const VehicleCreate &vehicle)
 {
-	// validate customer exists and is a customer role
+	// Vehicle ownership and role checks are enforced here so callers cannot add
+	// vehicles for non-customer accounts.
 	if (customerId <= 0)
 	{
 		throw std::invalid_argument("addVehicle: invalid customerId");
@@ -40,13 +42,14 @@ VehicleId CustomerService::addVehicle(UserId customerId, const VehicleCreate &ve
 		throw std::runtime_error("addVehicle: user is not a customer");
 	}
 
-	// validate vehicle DTO we get from server
+	// Validation policy is externalized through CustomerValidator so tests and
+	// production can enforce different rules without changing service logic.
 	if (validator.validateVehicle(vehicle) == false)
 	{
 		throw std::invalid_argument("addVehicle: invalid vehicle payload");
 	}
 
-	// create vehicle record
+	// Map API payload to storage record explicitly to keep field ownership clear.
 	VehicleRecord record{};
 	record.ownerUserId = customerId;
 	record.vin = vehicle.vin;
@@ -55,13 +58,13 @@ VehicleId CustomerService::addVehicle(UserId customerId, const VehicleCreate &ve
 	record.year = vehicle.year;
 	record.mileage = vehicle.mileage;
 
-	// create vehicle and return vehicle id
+	// DatabaseManager performs the insert and returns the generated key.
 	return db->createVehicle(customerId, record);
 }
 
 VehicleDTO CustomerService::getVehicle(VehicleId vehicleId)
 {
-	// validate id and load vehicle record
+	// Reject invalid identifiers up front to avoid ambiguous "not found" paths.
 	if (vehicleId <= 0)
 	{
 		throw std::invalid_argument("getVehicle: invalid vehicleId");
@@ -73,7 +76,7 @@ VehicleDTO CustomerService::getVehicle(VehicleId vehicleId)
 		throw std::runtime_error("getVehicle: vehicle not found");
 	}
 
-	// map record to DTO
+	// Translate DB record fields into the API DTO contract.
 	VehicleDTO dto{};
 	dto.vehicleId = vehicle->id;
 	dto.ownerId = vehicle->ownerUserId;
@@ -83,13 +86,12 @@ VehicleDTO CustomerService::getVehicle(VehicleId vehicleId)
 	dto.year = vehicle->year;
 	dto.mileage = vehicle->mileage;
 
-	// return dto to caller
 	return dto;
 }
 
 std::vector<VehicleDTO> CustomerService::listVehicles(UserId customerId)
 {
-	// validate customer exists and is a customer role
+	// Caller must be a real customer account before vehicle enumeration is allowed.
 	if (customerId <= 0)
 	{
 		throw std::invalid_argument("listVehicles: invalid customerId");
@@ -110,7 +112,7 @@ std::vector<VehicleDTO> CustomerService::listVehicles(UserId customerId)
 		throw std::runtime_error("Current user is not a customer.");
 	}
 
-	// load vehicle records for customer and map to DTOs
+	// Keep mapping explicit so DTO evolution does not silently change behavior.
 	std::vector<VehicleDTO> result;
 	auto vehicles = db->listVehiclesForUser(customerId);
 	result.reserve(vehicles.size());
@@ -128,18 +130,20 @@ std::vector<VehicleDTO> CustomerService::listVehicles(UserId customerId)
 		result.push_back(std::move(dto));
 	}
 
-	// return vector of all the users vehicles
 	return result;
 }
 
 bool CustomerService::updateVehicle(VehicleId vehicleId, const VehicleUpdate &updates)
 {
-	// validate vehicle exists and belongs to this customer
+	// Ownership check returns false for invalid/missing ownership so callers can
+	// treat unauthorized updates as a non-throwing denial path.
 	if (!validateVehicleOwnership(updates.customerId, vehicleId))
 	{
 		return false;
 	}
-	// ensure vehicle exists and belongs to this customer
+
+	// Perform an explicit ownership re-check against the loaded record before the
+	// write to keep behavior defensive if database state changed between checks.
 	auto vehicle = db->getVehicleById(vehicleId);
 	if (!vehicle.has_value())
 	{
@@ -150,13 +154,14 @@ bool CustomerService::updateVehicle(VehicleId vehicleId, const VehicleUpdate &up
 		throw std::runtime_error("updateVehicle: user does not own vehicle");
 	}
 
-	// update only fields that are set in the update DTO
+	// DatabaseManager applies only optional fields present in the update object.
 	return db->updateVehicle(vehicleId, updates);
 }
 
 bool CustomerService::removeVehicle(VehicleId vehicleId)
 {
-	// missing vehicle is treated as a no-op false
+	// Deleting a non-existent vehicle returns false to preserve idempotent delete
+	// semantics at API call sites.
 	if (!vehicleExists(vehicleId))
 	{
 		return false;
@@ -166,7 +171,7 @@ bool CustomerService::removeVehicle(VehicleId vehicleId)
 
 std::vector<MechanicMatch> CustomerService::findMatchingMechanics(UserId customerId, SymptomFormId formId)
 {
-	// form must exist before we search
+	// Require a valid symptom form and customer role before ranking mechanics.
 	if (!formExists(formId))
 	{
 		throw std::invalid_argument("findMatchingMechanics: invalid symptom form id");
@@ -182,25 +187,25 @@ std::vector<MechanicMatch> CustomerService::findMatchingMechanics(UserId custome
 		throw std::runtime_error("findMatchingMechanics: user is not a customer");
 	}
 
-	// empty filter means fetch all mechanics for now
+	// Current implementation uses a default filter and ranks every candidate.
 	MechanicSearchFilter filters{};
 	auto candidates = db->searchMechanics(filters);
 
 	std::vector<MechanicMatch> matches;
 	matches.reserve(candidates.size());
 
-	// score each mechanic candidate
+	// Ranking is currently score-only with a placeholder reason list.
 	for (const auto &m : candidates)
 	{
 		MechanicMatch match{};
 		match.mechanicId = m.userId;
 		match.matchScore = ratingEngine.getechanicScore(m.userId);
-		// placeholder reason until symptom-based ranking is implemented
+		// Reason text keeps the DTO shape populated until richer explainability lands.
 		match.reasons.push_back("default match");
 		matches.push_back(std::move(match));
 	}
 
-	// sort highest score first
+	// Higher score means better rank for UI ordering.
 	std::sort(matches.begin(), matches.end(),
 						[](const MechanicMatch &a, const MechanicMatch &b)
 						{
@@ -212,7 +217,7 @@ std::vector<MechanicMatch> CustomerService::findMatchingMechanics(UserId custome
 
 MechanicDTO CustomerService::viewMechanicProfile(MechanicId mechanicId)
 {
-	// validate mechanic exists
+	// Guard invalid IDs before DB access so failures map to clear input errors.
 	if (mechanicId <= 0)
 	{
 		throw std::invalid_argument("viewMechanicProfile: invalid mechanicId");
@@ -224,7 +229,7 @@ MechanicDTO CustomerService::viewMechanicProfile(MechanicId mechanicId)
 		throw std::runtime_error("viewMechanicProfile: mechanic not found");
 	}
 
-	// map record to DTO
+	// Compose public profile fields from mechanic record plus rating engine score.
 	MechanicDTO dto{};
 	dto.mechanicId = mechanic->userId;
 	dto.userId = mechanic->userId;
@@ -300,6 +305,7 @@ bool CustomerService::removeFavoriteMechanic(UserId customerId, MechanicId mecha
 
 std::vector<MechanicId> CustomerService::listFavoriteMechanics(UserId customerId)
 {
+	// Favourites are customer-only; validate identity and role before loading IDs.
 	if (customerId <= 0)
 	{
 		throw std::invalid_argument("listFavoriteMechanics: invalid customerId");
@@ -320,7 +326,7 @@ std::vector<MechanicId> CustomerService::listFavoriteMechanics(UserId customerId
 
 JobDTO CustomerService::getJobStatus(JobId jobId)
 {
-	// validate job exists and belongs to this customer
+	// Job status views require a valid persisted job row.
 	if (jobId <= 0)
 	{
 		throw std::invalid_argument("getJobStatus: invalid jobId");
@@ -332,7 +338,7 @@ JobDTO CustomerService::getJobStatus(JobId jobId)
 		throw std::runtime_error("getJobStatus: job not found");
 	}
 
-	// map record to DTO
+	// Build DTO from the canonical job record first.
 	JobDTO dto{};
 	dto.jobId = job->id;
 	dto.appointmentId = job->appointmentId;
@@ -344,7 +350,7 @@ JobDTO CustomerService::getJobStatus(JobId jobId)
 	dto.startedAt = job->startedAt;
 	dto.completedAt = job->completedAt;
 
-	// load job notes
+	// Notes are loaded separately and appended in DB order.
 	auto noteRecords = db->listJobNotes(job->id);
 	for (const auto &nr : noteRecords)
 	{
@@ -361,7 +367,7 @@ JobDTO CustomerService::getJobStatus(JobId jobId)
 
 std::vector<JobDTO> CustomerService::listJobs(UserId customerId)
 {
-	// validate customer id
+	// Keep invalid IDs as hard failures instead of returning empty lists.
 	if (customerId <= 0)
 	{
 		throw std::invalid_argument("listJobs: invalid customerId");
@@ -371,7 +377,7 @@ std::vector<JobDTO> CustomerService::listJobs(UserId customerId)
 	std::vector<JobDTO> dtos;
 	dtos.reserve(jobs.size());
 
-	// map each job record to a DTO, including related vehicle info for display
+	// Reuse getJobStatus for core mapping, then add display-only vehicle label.
 	for (const auto &job : jobs)
 	{
 		JobDTO dto = getJobStatus(job.id);
@@ -385,7 +391,6 @@ std::vector<JobDTO> CustomerService::listJobs(UserId customerId)
 		dtos.push_back(std::move(dto));
 	}
 
-	// return enriched job list
 	return dtos;
 }
 // private helpers
@@ -402,7 +407,7 @@ bool CustomerService::vehicleExists(VehicleId vehicleId)
 
 bool CustomerService::validateVehicleOwnership(UserId customerId, VehicleId vehicleId)
 {
-	// fail fast on missing user or vehicle
+	// Missing prerequisites are treated as non-ownership without throwing.
 	if (!userExists(customerId) || !vehicleExists(vehicleId))
 		return false;
 	try
@@ -411,7 +416,7 @@ bool CustomerService::validateVehicleOwnership(UserId customerId, VehicleId vehi
 	}
 	catch (const std::exception &e)
 	{
-		// treat db errors as no ownership
+		// Convert lookup errors into a safe denial result for callers.
 		return false;
 	}
 }
@@ -428,7 +433,8 @@ bool CustomerService::formExists(SymptomFormId formId)
 
 bool CustomerService::canReviewJob(UserId customerId, JobId jobId)
 {
-	// review is allowed only for completed jobs owned by this customer
+	// Review eligibility is intentionally strict to prevent premature or duplicate
+	// ratings and to guarantee customer/job ownership consistency.
 	if (customerId <= 0 || jobId <= 0)
 	{
 		return false;
@@ -452,14 +458,17 @@ bool CustomerService::canReviewJob(UserId customerId, JobId jobId)
 		return false;
 	}
 
-	// block duplicate reviews for the same job
+	// Enforce one review per job.
 	return !db->hasReviewForJob(jobId);
 }
 
-// todo load mechanic candidates from form and filters
+// Placeholder helper kept for future split between candidate retrieval and ranking.
 std::vector<MechanicRecord> CustomerService::loadCandidateMechanics(const SymptomFormDTO &form, const MechanicSearchFilter &filters)
 {
-	// todo query matching mechanics
+	// Current matching path queries mechanics directly in findMatchingMechanics.
+	// Keep parameters referenced to document intended future usage.
+	(void)form;
+	(void)filters;
 	return {};
 }
 
@@ -468,7 +477,8 @@ std::vector<MechanicRecord> CustomerService::loadCandidateMechanics(const Sympto
 std::string CustomerService::hashPassword(const std::string &plaintext)
 {
 	char hash[crypto_pwhash_STRBYTES];
-	// hash with argon2id interactive settings
+	// libsodium returns an encoded hash string containing algorithm parameters and
+	// salt, so verification can be performed later without storing extra columns.
 	if (crypto_pwhash_str(hash,
 												plaintext.c_str(), plaintext.size(),
 												crypto_pwhash_OPSLIMIT_INTERACTIVE,
@@ -479,12 +489,13 @@ std::string CustomerService::hashPassword(const std::string &plaintext)
 	return std::string(hash);
 }
 
-// todo refine profile creation flow
 AuthenticatedUserDTO CustomerService::createCustomerProfile(const CustomerCreate &profile)
 {
+	// Validation runs before hashing/inserts so bad payloads fail fast.
 	if (!validator.validateCustomerProfile(profile))
 		throw std::invalid_argument("createCustomerProfile: invalid profile");
 
+	// Persisted user record is assembled explicitly from the incoming DTO.
 	UserRecord rec{};
 	rec.name = profile.fullName;
 	rec.email = profile.email;
@@ -495,11 +506,13 @@ AuthenticatedUserDTO CustomerService::createCustomerProfile(const CustomerCreate
 
 	UserId userId = db->createUser(rec);
 
+	// createUser is expected to return a positive generated identifier.
 	if (userId <= 0)
 	{
 		throw std::invalid_argument("createCustomerProfile: failed to create user");
 	}
 
+	// Return only fields needed for immediate authentication/session setup.
 	AuthenticatedUserDTO authUser{};
 	authUser.userId = userId;
 	authUser.email = profile.email;
@@ -509,9 +522,9 @@ AuthenticatedUserDTO CustomerService::createCustomerProfile(const CustomerCreate
 	return authUser;
 }
 
-// todo expand profile mapping if new fields are added
 CustomerDTO CustomerService::getCustomerProfile(UserId customerId)
 {
+	// Keep invalid IDs and missing users as separate error classes.
 	if (customerId <= 0)
 	{
 		throw std::invalid_argument("getCustomerProfile: invalid customerId");
@@ -530,13 +543,13 @@ CustomerDTO CustomerService::getCustomerProfile(UserId customerId)
 	return dto;
 }
 
-// todo support more update rules when policy is finalized
 bool CustomerService::updateCustomerProfile(UserId id, CustomerProfileUpdate &update)
 {
-
+	// Customer must exist before partial updates are applied.
 	if (!userExists(id))
 		throw std::invalid_argument("updateCustomerProfile: invalid customerId");
-	// map optional dto fields to partial db update
+
+	// Map only supplied optional fields into the DB update payload.
 	UserUpdate recUpdate{};
 	if (update.fullName.has_value())
 		recUpdate.fullname = update.fullName;
@@ -558,6 +571,7 @@ bool CustomerService::deleteCustomerProfile(UserId customerId)
 
 bool CustomerService::updateCustomerPasswordHash(UserId customerId, const std::string &newHash)
 {
+	// Hash generation is handled by caller; this method only persists the value.
 	if (!userExists(customerId))
 		throw std::invalid_argument("updateCustomerPasswordHash: invalid customerId");
 	return db->updatePasswordHash(customerId, newHash);
@@ -565,16 +579,17 @@ bool CustomerService::updateCustomerPasswordHash(UserId customerId, const std::s
 
 // symptom forms
 
-// todo add richer symptom form validation rules
 SymptomFormId CustomerService::createSymptomForm(const SymptomFormCreate &form)
 {
-	// all three checks must pass before insert
+	// Require valid ownership context and payload before writing form data.
 	if (!userExists(form.customerId))
 		throw std::invalid_argument("Invalid customerId.");
 	else if (!vehicleExists(form.vehicleId))
 		throw std::invalid_argument("Invalid vehicleId.");
 	else if (!validator.validateSymptomForm(form))
 		throw std::invalid_argument("Invalid symptom form.");
+
+	// Persist only the fields represented by SymptomFormRecord.
 	SymptomFormRecord rec{};
 	rec.customerId = form.customerId;
 	rec.vehicleId = form.vehicleId;
@@ -583,14 +598,14 @@ SymptomFormId CustomerService::createSymptomForm(const SymptomFormCreate &form)
 	return db->createSymptomForm(rec);
 }
 
-// todo include related entities if ui needs them
 SymptomFormDTO CustomerService::getSymptomForm(SymptomFormId formId)
 {
 	if (!formExists(formId))
 	{
 		throw std::invalid_argument("getSymptomForm: invalid formId");
 	}
-	// dto stays default when record is missing unexpectedly
+
+	// Secondary lookup is defensive; normal flow should find the same record.
 	auto formRec = db->getSymptomFormById(formId);
 	SymptomFormDTO dto{};
 	if (formRec.has_value())
@@ -605,11 +620,12 @@ SymptomFormDTO CustomerService::getSymptomForm(SymptomFormId formId)
 	return dto;
 }
 
-// todo add filter options for symptom forms
 std::vector<SymptomFormDTO> CustomerService::listSymptomForms(UserId customerId)
 {
 	if (!userExists(customerId))
 		throw std::invalid_argument("listSymptomForms: invalid customerId");
+
+	// Explicit mapping keeps DTO output stable even if record fields evolve.
 	auto formRecs = db->listSymptomFormsForCustomer(customerId);
 	std::vector<SymptomFormDTO> dtos;
 	dtos.reserve(formRecs.size());
@@ -627,12 +643,13 @@ std::vector<SymptomFormDTO> CustomerService::listSymptomForms(UserId customerId)
 	return dtos;
 }
 
-// todo support partial update audit trail
 bool CustomerService::updateSymptomForm(SymptomFormId formId, const SymptomFormUpdate &updates)
 {
 	if (!formExists(formId))
 		throw std::invalid_argument("updatteSymptomForm: invalid formid");
-	// keep a local mapped copy for future validation rules
+
+	// Local mapped copy is currently unused by persistence but keeps optional
+	// field extraction explicit for future rule/audit expansion.
 	SymptomFormRecord recUpdate{};
 	if (updates.description.has_value())
 		recUpdate.description = updates.description.value();
@@ -641,9 +658,9 @@ bool CustomerService::updateSymptomForm(SymptomFormId formId, const SymptomFormU
 	return db->updateSymptomForm(formId, updates);
 }
 
-// todo add ownership enforcement before deletion
 bool CustomerService::deleteSymptomForm(SymptomFormId formId)
 {
+	// Invalid ids are rejected to avoid silent deletes on bad caller input.
 	if (!formExists(formId))
 		throw std::invalid_argument("deleteSymptomForm: invalid formId");
 	return db->deleteSymptomForm(formId);
@@ -653,10 +670,12 @@ bool CustomerService::deleteSymptomForm(SymptomFormId formId)
 
 AppointmentId CustomerService::requestAppointment(AppointmentCreate appointment)
 {
-	// keep creation gated by validator ownership and form checks
+	// Appointment creation requires payload validity plus concrete ownership/form
+	// existence checks to prevent cross-user booking writes.
 	if (!validator.validateAppointment(appointment) || !validateVehicleOwnership(appointment.customerId, appointment.vehicleId) || !formExists(appointment.formId))
 		throw std::invalid_argument("requestAppointment: invalid appointment");
-	// map request dto to db record
+
+	// Map DTO fields directly to the record consumed by DatabaseManager.
 	AppointmentRecord rec{};
 	rec.customerId = appointment.customerId;
 	rec.mechanicId = appointment.mechanicId;
@@ -667,16 +686,20 @@ AppointmentId CustomerService::requestAppointment(AppointmentCreate appointment)
 	AppointmentId id = db->createAppointment(rec);
 	return id;
 }
+
 bool CustomerService::cancelAppointment(AppointmentId appointmentId, const std::string &reason)
 {
 	if (appointmentId <= 0)
 		throw std::invalid_argument("cancelAppointment: invalid appointmentId");
-	// reason is persisted as cancellation note
+
+	// Dedicated cancel path persists the reason while setting cancelled status.
 	bool result = db->cancelAppointment(appointmentId, reason);
 	return result;
 }
+
 AppointmentDTO CustomerService::getAppointment(AppointmentId appointmentId)
 {
+	// Explicitly separate input errors from missing-record errors.
 	if (appointmentId <= 0)
 	{
 		throw std::invalid_argument("getAppointment: invalid appointmentId");
@@ -700,7 +723,7 @@ AppointmentDTO CustomerService::getAppointment(AppointmentId appointmentId)
 	dto.createdAt = appointment->createdAt;
 
 	auto customer = db->getUserRecordById(appointment->customerId);
-	// enrich dto with customer contact fields when available
+	// Related entities are best-effort enrichments for list/detail rendering.
 	if (customer.has_value())
 	{
 		dto.customerName = customer->name;
@@ -709,7 +732,7 @@ AppointmentDTO CustomerService::getAppointment(AppointmentId appointmentId)
 	}
 
 	auto vehicle = db->getVehicleById(appointment->vehicleId);
-	// build short vehicle label for ui list rows
+	// Keep a concise display label for appointment list views.
 	if (vehicle.has_value())
 	{
 		dto.vehicleDescription = std::to_string(vehicle->year) + " " + vehicle->make + " " + vehicle->model;
@@ -717,7 +740,7 @@ AppointmentDTO CustomerService::getAppointment(AppointmentId appointmentId)
 
 	if (appointment->symptomFormId > 0)
 	{
-		// symptom form may be missing so this branch is best effort
+		// Symptom details are optional enrichment; failures do not block core data.
 		try
 		{
 			auto form = db->getSymptomFormById(appointment->symptomFormId);
@@ -752,11 +775,11 @@ bool CustomerService::confirmAppointment(AppointmentId appointmentId)
 
 std::vector<AppointmentDTO> CustomerService::listAppointments(UserId customerId)
 {
-	// load raw appointment rows first
+	// Start from raw appointment rows and enrich each row like getAppointment.
 	auto appointments = db->listAppointmentsForCustomer(customerId);
 	std::vector<AppointmentDTO> dtos;
-	// same enrichment pattern as getAppointment but in a loop
-	// enrich each row with related display fields
+
+	// Keep this loop parallel to getAppointment mapping semantics.
 	for (const auto &appointment : appointments)
 	{
 		AppointmentDTO dto{};
@@ -786,6 +809,7 @@ std::vector<AppointmentDTO> CustomerService::listAppointments(UserId customerId)
 
 		if (appointment.symptomFormId > 0)
 		{
+			// Missing symptom form should not fail the whole list response.
 			try
 			{
 				auto form = db->getSymptomFormById(appointment.symptomFormId);
@@ -827,7 +851,8 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 																								 const std::optional<std::string> &scheduledAt,
 																								 const std::optional<std::string> &cancellationReason)
 {
-	// validate actor and appointment before applying state rules
+	// Transition processing is role-aware and stateful, so validate all identity
+	// prerequisites before applying any status logic.
 	if (appointmentId <= 0)
 	{
 		throw std::invalid_argument("applyAppointmentTransition: invalid appointmentId");
@@ -853,6 +878,9 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 	const bool ownsAppointment = isCustomerActor
 																	 ? (appointment->customerId == actorUserId)
 																	 : (appointment->mechanicId == actorUserId);
+
+	// Ownership is enforced per role: customers own customerId slots, mechanics
+	// own mechanicId slots.
 	if (!ownsAppointment)
 	{
 		throw std::runtime_error("applyAppointmentTransition: forbidden");
@@ -860,13 +888,14 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 
 	const AppointmentStatus currentStatus = appointment->status;
 
-	// customer transitions only apply to their own appointment
+	// Customer transitions are intentionally narrower than mechanic transitions.
 	if (isCustomerActor)
 	{
 		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
 				targetStatus == AppointmentStatus::SCHEDULED)
 		{
-			// apply optional scheduled time and status as one unit
+			// Accepting a proposal may optionally override scheduledAt, and both
+			// writes must succeed together.
 			db->beginTransaction();
 			try
 			{
@@ -900,6 +929,7 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
 				targetStatus == AppointmentStatus::RESCHEDULE_PROPOSED)
 		{
+			// Counter-proposals require an explicit replacement timestamp.
 			if (!scheduledAt.has_value() || scheduledAt->empty())
 			{
 				throw std::invalid_argument("applyAppointmentTransition: scheduledAt is required");
@@ -935,6 +965,8 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 		if (currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED &&
 				targetStatus == AppointmentStatus::CANCELLED)
 		{
+			// Cancellation reason is optional; when present, use the dedicated
+			// cancellation path so reason text is persisted.
 			if (cancellationReason.has_value() && !cancellationReason->empty())
 			{
 				return db->cancelAppointment(appointmentId, *cancellationReason);
@@ -948,7 +980,8 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 	if ((currentStatus == AppointmentStatus::REQUESTED || currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
 			targetStatus == AppointmentStatus::SCHEDULED)
 	{
-		// mechanic accepts request or proposal optionally with a new time
+		// Mechanic acceptance supports optional schedule replacement and requires
+		// atomic update when both time and status are involved.
 		db->beginTransaction();
 		try
 		{
@@ -984,7 +1017,7 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 			 currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
 			targetStatus == AppointmentStatus::CANCELLED)
 	{
-		// use cancel path when reason is provided otherwise status only
+		// Use reason-aware cancel API when note text is provided.
 		if (cancellationReason.has_value() && !cancellationReason->empty())
 		{
 			return db->cancelAppointment(appointmentId, *cancellationReason);
@@ -997,7 +1030,7 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 			 currentStatus == AppointmentStatus::RESCHEDULE_PROPOSED) &&
 			targetStatus == AppointmentStatus::RESCHEDULE_PROPOSED)
 	{
-		// reschedule requires a concrete timestamp
+		// Proposing a new time is invalid without a concrete timestamp value.
 		if (!scheduledAt.has_value() || scheduledAt->empty())
 		{
 			throw std::invalid_argument("applyAppointmentTransition: scheduledAt is required");
@@ -1035,10 +1068,10 @@ bool CustomerService::applyAppointmentTransition(AppointmentId appointmentId,
 
 // reviews
 
-// todo enforce one review per completed job
 ReviewId CustomerService::submitReview(UserId customerId, const ReviewCreate &review)
 {
-	// enforce ownership completion and one-review rules
+	// Validation order is important: reject malformed input before job lookup, then
+	// apply eligibility checks (ownership, completion, duplicate review).
 	if (customerId <= 0)
 		throw std::invalid_argument("submitReview: invalid customerId");
 	if (review.jobId <= 0)
@@ -1055,7 +1088,7 @@ ReviewId CustomerService::submitReview(UserId customerId, const ReviewCreate &re
 	}
 
 	ReviewRecord rec{};
-	// mechanic id comes from the job not from the incoming dto
+	// Mechanic identity is derived from the job to prevent payload spoofing.
 	rec.customerId = customerId;
 	rec.mechanicId = job->mechanicId;
 	rec.jobId = review.jobId;
@@ -1071,11 +1104,12 @@ ReviewId CustomerService::submitReview(UserId customerId, const ReviewCreate &re
 	}
 }
 
-// todo support review pagination
 std::vector<ReviewDTO> CustomerService::listMyReviews(UserId customerId)
 {
 	if (customerId <= 0)
 		throw std::invalid_argument("listMyReviews: invalid customerId");
+
+	// Simple record-to-DTO projection for all reviews authored by customerId.
 	auto reviewRecs = db->listReviewsForCustomer(customerId);
 	std::vector<ReviewDTO> dtos;
 	dtos.reserve(reviewRecs.size());
