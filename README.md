@@ -1,9 +1,3 @@
-Kay was here!
-Aaron was also here!
-Dame was also also here!
-Shane was also also here! 
-Sviatoslav was also here!
-
 # TorqueDesk: Modern Automotive Repair Management Software
 
 Built for a third-year software engineering course, TorqueDesk is a platform designed to take the headache out of automotive repairs for both the mechanic and the vehicle owner.
@@ -16,7 +10,7 @@ TorqueDesk uses **CMake (>= 3.20)**, **Ninja**, and **C++20**. Dependencies (nlo
 
 ## Prerequisites
 
-The following packages must be installed before building. Everything listed under **Auto-fetched** below is downloaded automatically by CMake — no manual install needed for those.
+The following packages must be installed before building. Everything listed under **Auto-fetched** below is downloaded automatically by CMake - no manual install needed for those.
 
 ### Auto-fetched via CMake FetchContent (no action required)
 
@@ -109,12 +103,6 @@ Or run each test suite individually:
 
 ---
 
-## Extra Working Notes
-
-- The database is always accessed through DatabaseManager, but since SQLite is blocking (can only do one call at a time), every DB call is offloaded to a net::thread_pool via net::co_spawn when working on the server.
-
----
-
 ## Database Schema
 
 This section describes the physical SQLite schema (`DatabaseManager`), not response DTOs.
@@ -152,11 +140,6 @@ This section describes the physical SQLite schema (`DatabaseManager`), not respo
 - During development, resetting/recreating `torquedesk.db` is expected when schema changes.
 
 ## Endpoints
-
-> **Design rule:** each handler file only owns routes whose first path
-> segment matches the key registered in `HttpSession::register_handlers()`.
-> For example, `GET /users/{id}/vehicles` starts with `users`, so it is
-> routed to `CustomersHandler` (Customers.cpp), **not** Vehicles.cpp.
 
 ### 1. Users & Auth (`Customers.cpp`)
 
