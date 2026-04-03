@@ -950,6 +950,39 @@ std::vector<JobRecord> DatabaseManager::listCompletedJobsForMechanic(MechanicId 
     }
 }
 
+double DatabaseManager::getMonthlyEarningsForMechanic(MechanicId mechanicId)
+{
+    if (mechanicId <= 0)
+        return 0.0;
+
+    try
+    {
+        ensureJobsSchema(db);
+        ensureJobLabourItemsSchema(db);
+
+        SQLite::Statement stmt(
+            db,
+            "SELECT COALESCE(SUM(li.subtotal), 0.0) "
+            "FROM jobs j "
+            "LEFT JOIN job_labour_items li ON li.jobId = j.id "
+            "WHERE j.mechanicId = ? "
+            "AND j.stage = ? "
+            "AND substr(j.completedAt, 1, 7) = strftime('%Y-%m', 'now')");
+
+        stmt.bind(1, static_cast<int64_t>(mechanicId));
+        stmt.bind(2, static_cast<int>(JobStage::DONE));
+
+        if (!stmt.executeStep())
+            return 0.0;
+
+        return stmt.getColumn(0).isNull() ? 0.0 : stmt.getColumn(0).getDouble();
+    }
+    catch (const SQLite::Exception &e)
+    {
+        throw std::runtime_error(std::string("getMonthlyEarningsForMechanic failed: ") + e.what());
+    }
+}
+
 std::vector<JobRecord> DatabaseManager::listJobsForCustomer(UserId customerId)
 {
     std::vector<JobRecord> results;

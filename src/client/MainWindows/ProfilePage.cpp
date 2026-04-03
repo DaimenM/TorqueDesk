@@ -83,10 +83,12 @@ ProfilePage::ProfilePage(TorqueNetworkManager *network, QWidget *parent)
     m_shopNameValue    = new QLabel(m_mechanicSection);
     m_hourlyRateValue  = new QLabel(m_mechanicSection);
     m_specialtiesValue = new QLabel(m_mechanicSection);
+    m_monthlyEarningsValue = new QLabel(tr("Loading..."), m_mechanicSection);
     m_specialtiesValue->setWordWrap(true);
     mechForm->addRow(tr("Shop name"),   m_shopNameValue);
     mechForm->addRow(tr("Hourly rate"), m_hourlyRateValue);
     mechForm->addRow(tr("Specialties"), m_specialtiesValue);
+    mechForm->addRow(tr("This month"), m_monthlyEarningsValue);
     mechOuter->addLayout(mechForm);
     m_mechanicSection->setVisible(false);
     ol->addWidget(m_mechanicSection);
@@ -157,6 +159,8 @@ void ProfilePage::fetchOverviewData()
     m_fullNameValue->setText(tr("Loading..."));
     m_emailValue->setText(tr("Loading..."));
     m_phoneValue->setText(tr("Loading..."));
+    if (m_monthlyEarningsValue)
+        m_monthlyEarningsValue->setText(tr("Loading..."));
     m_mechanicSection->setVisible(false);
 
     // Always fetch common user fields
@@ -167,6 +171,9 @@ void ProfilePage::fetchOverviewData()
     if (m_userRole == UserRole::MECHANIC) {
         QNetworkReply *mReply = m_network->get(QString("/mechanics/%1").arg(m_userId));
         connect(mReply, &QNetworkReply::finished, this, &ProfilePage::onMechanicLoaded);
+
+        QNetworkReply *earningsReply = m_network->get(QString("/mechanics/%1/monthly-earnings").arg(m_userId));
+        connect(earningsReply, &QNetworkReply::finished, this, &ProfilePage::onMonthlyEarningsLoaded);
     }
 }
 
@@ -220,4 +227,24 @@ void ProfilePage::onMechanicLoaded()
     setField(m_specialtiesValue, specList.join(", "));
 
     m_mechanicSection->setVisible(true);
+}
+
+void ProfilePage::onMonthlyEarningsLoaded()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply) return;
+    reply->deleteLater();
+
+    if (reply->error() != QNetworkReply::NoError) {
+        qDebug() << "Monthly earnings load failed:" << reply->errorString();
+        if (m_monthlyEarningsValue)
+            m_monthlyEarningsValue->setText("N/A");
+        return;
+    }
+
+    const QJsonObject payload = QJsonDocument::fromJson(reply->readAll()).object();
+    const double total = payload["totalEarnings"].toDouble(0.0);
+
+    if (m_monthlyEarningsValue)
+        m_monthlyEarningsValue->setText(QString("$%1").arg(QString::number(total, 'f', 2)));
 }

@@ -261,6 +261,10 @@ public:
     /// @param mechanicId Mechanic user id.
     /// @return Job record list.
     std::vector<JobRecord> listCompletedJobsForMechanic(MechanicId mechanicId);
+    /// @brief Sum labour earnings for completed jobs in the current UTC month.
+    /// @param mechanicId Mechanic user id.
+    /// @return Total labour earnings for this month.
+    double getMonthlyEarningsForMechanic(MechanicId mechanicId);
     /// @brief List all jobs (including complete) for a customer.
     /// @param customerId Customer user id.
     /// @return Job record list.

@@ -1,6 +1,6 @@
 /**
  * @file Mechanics.cpp
- * @brief Mechanic endpoint implementation — search, profile, jobs, appointments, reviews.
+ * @brief Mechanic endpoint implementation — search, profile, jobs, appointments, reviews, and monthly earnings.
  * @author Shane Edelstein, Kalan Roye
  */
 #include "Mechanics.h"
@@ -87,6 +87,10 @@ MechanicsHandler::handle(const http::request<http::string_body> &req,
     if (path_parts[2] == "reviews" && req.method() == http::verb::get)
     {
       co_return co_await listMechanicReviews(id, ver, ka, ctx, pool, auth);
+    }
+    if (path_parts[2] == "monthly-earnings" && req.method() == http::verb::get)
+    {
+      co_return co_await getMonthlyEarnings(id, ver, ka, ctx, pool, auth);
     }
     // No matching sub-resource name — unknown path, not a method mismatch
     co_return http_utils::make_error(http::status::not_found,
@@ -455,4 +459,45 @@ MechanicsHandler::listMechanicReviews(MechanicId mechId, unsigned ver, bool ka,
 
   co_return http_utils::make_json_response(http::status::ok,
                                            json(res.reviews), ver, ka);
+}
+
+// GET /mechanics/{id}/monthly-earnings
+net::awaitable<http::response<http::string_body>>
+MechanicsHandler::getMonthlyEarnings(MechanicId mechId, unsigned ver, bool ka,
+                                     ServiceContext &ctx, net::thread_pool &pool,
+                                     const std::optional<AuthInfo> &auth)
+{
+  if (!canAccessMechanicRoute(auth, mechId))
+    co_return http_utils::make_error(http::status::forbidden,
+                                     "Forbidden", ver, ka);
+
+  struct Result
+  {
+    double totalEarnings{0.0};
+    std::string error;
+  };
+
+  auto res = co_await net::co_spawn(
+      pool,
+      [&ctx, mechId]() -> net::awaitable<Result>
+      {
+        Result r;
+        try
+        {
+          r.totalEarnings = ctx.mechanicService.getMonthlyEarnings(mechId);
+        }
+        catch (const std::exception &e)
+        {
+          r.error = e.what();
+        }
+        co_return r;
+      },
+      net::use_awaitable);
+
+  if (!res.error.empty())
+    co_return http_utils::make_error(http::status::internal_server_error,
+                                     res.error, ver, ka);
+
+  co_return http_utils::make_json_response(http::status::ok,
+                                           json{{"totalEarnings", res.totalEarnings}}, ver, ka);
 }

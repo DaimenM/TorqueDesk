@@ -14,7 +14,8 @@
  *   - Public routes (no auth required): search and profile lookup. Any client
  *     may discover mechanics and read their public profiles.
  *   - Mechanic-owned routes (auth required, caller must be the mechanic):
- *     open jobs, completed jobs, incoming appointment requests, and reviews.
+ *     open jobs, completed jobs, incoming appointment requests, reviews,
+ *     and monthly earnings.
  *     These routes are gated by canAccessMechanicRoute, which verifies that
  *     the JWT belongs to a MECHANIC whose userId matches the path ID.
  *
@@ -35,6 +36,7 @@ public:
         *   - 3 parts + GET + "completed-jobs"    → listCompletedJobs
         *   - 3 parts + GET + "appointments"      → listMechanicAppts
         *   - 3 parts + GET + "reviews"           → listMechanicReviews
+       *   - 3 parts + GET + "monthly-earnings"  → getMonthlyEarnings
         *
         * Returns 405 Method Not Allowed when the path is valid but the verb is
         * not recognised, and 404 Not Found for unknown path combinations.
@@ -211,4 +213,25 @@ private:
        listMechanicReviews(MechanicId id, unsigned ver, bool ka,
                            ServiceContext &ctx, net::thread_pool &pool,
                            const std::optional<AuthInfo> &auth);
+
+       /**
+        * @brief Returns the mechanic's labour earnings for the current month.
+        *
+        * Requires the caller to be authenticated as the mechanic identified by
+        * the path ID.
+        *
+        * @param id   The mechanic ID parsed from the URL path.
+        * @param ver  HTTP version of the request.
+        * @param ka   Keep-alive flag from the request.
+        * @param ctx  Service context providing access to MechanicService.
+        * @param pool Thread pool for dispatching the blocking database read.
+        * @param auth Decoded JWT auth info; must be present and match the mechanic's ID.
+        * @return     200 OK with {"totalEarnings": number},
+        *             403 Forbidden if the caller is not the authenticated owner,
+        *             500 Internal Server Error on unexpected engine failure.
+        */
+       net::awaitable<http::response<http::string_body>>
+       getMonthlyEarnings(MechanicId id, unsigned ver, bool ka,
+                          ServiceContext &ctx, net::thread_pool &pool,
+                          const std::optional<AuthInfo> &auth);
 };

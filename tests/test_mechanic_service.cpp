@@ -994,4 +994,50 @@ TEST_F(MechanicServiceTests, ListMyReviews_Multiple)
   EXPECT_EQ(reviews.size(), 2u);
 }
 
+// =====================================================================
+/// @name 14. getMonthlyEarnings Tests
+/// @{
+// =====================================================================
+
+/// @brief Verify that completed jobs with labour items contribute to monthly earnings.
+TEST_F(MechanicServiceTests, GetMonthlyEarnings_CompletedJobsIncluded)
+{
+  DatabaseManager db;
+  MechanicService svc(db);
+
+  auto setup = createFullJobSetup(db, svc);
+
+  svc.addLabourItem(setup.mechId, setup.jobId, "Diagnostics", 2.0, 100.0); // 200.0
+  svc.addLabourItem(setup.mechId, setup.jobId, "Repair", 1.5, 120.0);      // 180.0
+  ASSERT_TRUE(svc.markJobComplete(setup.mechId, setup.jobId, "Done"));
+
+  auto earnings = svc.getMonthlyEarnings(setup.mechId);
+  EXPECT_DOUBLE_EQ(earnings, 380.0);
+}
+
+/// @brief Verify that non-completed jobs are excluded from monthly earnings.
+TEST_F(MechanicServiceTests, GetMonthlyEarnings_OpenJobsExcluded)
+{
+  DatabaseManager db;
+  MechanicService svc(db);
+
+  auto setup = createFullJobSetup(db, svc);
+  svc.addLabourItem(setup.mechId, setup.jobId, "Inspection", 1.0, 90.0);
+
+  auto earnings = svc.getMonthlyEarnings(setup.mechId);
+  EXPECT_DOUBLE_EQ(earnings, 0.0);
+}
+
+/// @brief Verify that monthly earnings are zero when no completed jobs exist.
+TEST_F(MechanicServiceTests, GetMonthlyEarnings_NoJobsReturnsZero)
+{
+  DatabaseManager db;
+  MechanicService svc(db);
+
+  auto mid = createTestMechanicWithProfile(db, svc, "NoJobs", "nojobs@test.com");
+
+  auto earnings = svc.getMonthlyEarnings(mid);
+  EXPECT_DOUBLE_EQ(earnings, 0.0);
+}
+
 /// @}

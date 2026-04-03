@@ -327,15 +327,60 @@ private:
   getReviewsByUser(UserId userId, unsigned ver, bool ka,
                    ServiceContext &ctx, net::thread_pool &pool);
 
+  /**
+   * @brief Returns the list of mechanic IDs favorited by an authenticated user.
+   *
+   * Calls CustomerService::listFavoriteMechanics on the thread pool and serializes
+   * the result as a JSON array of mechanic IDs. An empty array is valid if the user has not favorited any mechanics yet.
+   *
+   * @param userId The user ID parsed from the URL path and verified against the JWT.
+   * @param ver    HTTP version of the request.
+   * @param ka     Keep-alive flag from the request.
+   * @param ctx    Service context providing access to CustomerService.
+   * @param pool   Thread pool for dispatching the blocking database read.
+   * @return       200 OK with a JSON array of mechanic IDs,
+   *               400 Bad Request if the user ID is invalid,
+   *               500 Internal Server Error on unexpected engine failure.
+   */
   net::awaitable<http::response<http::string_body>>
   getFavoriteMechanics(UserId userId, unsigned ver, bool ka,
                        ServiceContext &ctx, net::thread_pool &pool);
 
+  /**
+   * @brief Adds a mechanic to the authenticated user's list of favorites.
+   *
+   * Calls CustomerService::addFavoriteMechanic on the thread pool. Returns 400 if the user ID or mechanic ID is invalid, or if the mechanic is already favorited.
+   *
+   * @param userId The user ID parsed from the URL path and verified against the JWT.
+   * @param mechanicId The mechanic ID parsed from the URL path.
+   * @param ver    HTTP version of the request.
+   * @param ka     Keep-alive flag from the request.
+   * @param ctx    Service context providing access to CustomerService.
+   * @param pool   Thread pool for dispatching the blocking database write.
+   * @return       201 Created with {"ok": true} on success,
+   *               400 Bad Request if the user ID or mechanic ID is invalid, or if the mechanic is already favorited,
+   *               500 Internal Server Error on unexpected engine failure.
+   */
   net::awaitable<http::response<http::string_body>>
   addFavoriteMechanic(UserId userId, MechanicId mechanicId,
                       unsigned ver, bool ka,
                       ServiceContext &ctx, net::thread_pool &pool);
 
+  /**
+   * @brief Removes a mechanic from the authenticated user's list of favorites.
+   *
+   * Calls CustomerService::removeFavoriteMechanic on the thread pool. Returns 400 if the user ID or mechanic ID is invalid, or if the mechanic is not currently favorited.
+   *
+   * @param userId The user ID parsed from the URL path and verified against the JWT.
+   * @param mechanicId The mechanic ID parsed from the URL path.
+   * @param ver    HTTP version of the request.
+   * @param ka     Keep-alive flag from the request.
+   * @param ctx    Service context providing access to CustomerService.
+   * @param pool   Thread pool for dispatching the blocking database write.
+   * @return       200 OK with {"ok": true} on success,
+   *               400 Bad Request if the user ID or mechanic ID is invalid, or if the mechanic is not currently favorited,
+   *               500 Internal Server Error on unexpected engine failure
+   */
   net::awaitable<http::response<http::string_body>>
   removeFavoriteMechanic(UserId userId, MechanicId mechanicId,
                          unsigned ver, bool ka,

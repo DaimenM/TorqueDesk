@@ -511,6 +511,17 @@ std::vector<JobDTO> MechanicService::listCompletedJobs(MechanicId mechanicId)
     return cards;
 }
 
+double MechanicService::getMonthlyEarnings(MechanicId mechanicId)
+{
+    auto mechanic = db.getMechanicByUserId(mechanicId);
+    if (!mechanic.has_value())
+    {
+        throw std::runtime_error("Mechanic profile was not found");
+    }
+
+    return db.getMonthlyEarningsForMechanic(mechanicId);
+}
+
 JobDTO MechanicService::getJob(JobId jobId)
 {
     // build full job view with notes and labour totals

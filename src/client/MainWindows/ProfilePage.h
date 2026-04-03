@@ -27,6 +27,7 @@ public:
 private slots:
     void onProfileLoaded();
     void onMechanicLoaded();
+    void onMonthlyEarningsLoaded();
 
 private:
     void showOverview();
@@ -52,6 +53,7 @@ private:
     QLabel  *m_shopNameValue     = nullptr;
     QLabel  *m_hourlyRateValue   = nullptr;
     QLabel  *m_specialtiesValue  = nullptr;
+    QLabel  *m_monthlyEarningsValue = nullptr;
 
     QPushButton *m_editButton = nullptr;
     QPushButton *m_backButton = nullptr;

@@ -786,7 +786,6 @@ net::awaitable<http::response<http::string_body>>
 CustomersHandler::getSymptomFormsForUser(UserId userId, unsigned ver, bool ka,
                                          ServiceContext &ctx, net::thread_pool &pool)
 {
-    // TODO: Switch to ctx.customerService.listSymptomForms() when available
     struct Result
     {
         std::vector<SymptomFormDTO> forms;
@@ -904,7 +903,6 @@ net::awaitable<http::response<http::string_body>>
 CustomersHandler::getReviewsByUser(UserId userId, unsigned ver, bool ka,
                                    ServiceContext &ctx, net::thread_pool &pool)
 {
-    // TODO: Switch to ctx.customerService.listMyReviews() when available
     struct Result
     {
         std::vector<ReviewDTO> reviews;
@@ -935,6 +933,10 @@ CustomersHandler::getReviewsByUser(UserId userId, unsigned ver, bool ka,
     co_return http_utils::make_json_response(http::status::ok,
                                              json(res.reviews), ver, ka);
 }
+
+// =====================================================================
+//  FAV  (per-user)
+// =====================================================================
 
 net::awaitable<http::response<http::string_body>>
 CustomersHandler::getFavoriteMechanics(UserId userId, unsigned ver, bool ka,

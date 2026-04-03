@@ -101,6 +101,10 @@ public:
     /// @param mechanicId Mechanic user id.
     /// @return Completed job list.
     std::vector<JobDTO> listCompletedJobs(MechanicId mechanicId);
+    /// @brief Get mechanic earnings for the current UTC month.
+    /// @param mechanicId Mechanic user id.
+    /// @return Total labour earnings this month.
+    double getMonthlyEarnings(MechanicId mechanicId);
     /// @brief Get full job details including notes.
     /// @param jobId Job id.
     /// @return Enriched job details.
