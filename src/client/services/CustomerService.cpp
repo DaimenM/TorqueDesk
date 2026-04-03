@@ -1,3 +1,10 @@
+/**
+ * @file CustomerService.cpp
+ * @brief Implementation of CustomerService — customer profiles, vehicles,
+ *        symptom forms, mechanic discovery, appointments, jobs, reviews.
+ * @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
+ */
+
 #include "CustomerService.h"
 #include "NetworkUtils.h"
 
@@ -13,12 +20,16 @@ CustomerService::CustomerService(TorqueNetworkManager *network, QObject *parent)
 
 void CustomerService::loadVehicles(UserId userId)
 {
+    // Keep vehicle reads scoped to the active user route so server-side ownership
+    // checks and client context are aligned.
     QNetworkReply *reply = m_network->get(QString("/users/%1/vehicles").arg(userId));
+    // Dedicated slot keeps response parsing specific to this endpoint contract.
     connect(reply, &QNetworkReply::finished, this, &CustomerService::onLoadVehiclesReply);
 }
 
 void CustomerService::addVehicle(UserId userId, const QJsonObject &body)
 {
+    // Serialize as compact JSON to reduce payload size for frequent CRUD calls.
     QNetworkReply *reply = m_network->post(
         QString("/users/%1/vehicles").arg(userId),
         QJsonDocument(body).toJson(QJsonDocument::Compact));
@@ -41,14 +52,20 @@ void CustomerService::deleteVehicle(VehicleId vehicleId)
 
 void CustomerService::onLoadVehiclesReply()
 {
+    // sender() identifies which in-flight request completed when multiple
+    // operations can finish in any order.
     auto *reply = qobject_cast<QNetworkReply *>(sender());
     if (!reply)
         return;
+    // Defer deletion to the event loop so it remains valid for the rest of
+    // this slot while still preventing reply leaks.
     reply->deleteLater();
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QByteArray body = reply->readAll();
 
+    // Qt transport errors do not reliably cover all HTTP failures, so we combine
+    // both checks and then normalize the message from JSON/plain text response bodies.
     if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
     {
         emit errorOccurred(NetworkUtils::extractErrorMessage(body, tr("Failed to load vehicles.")));
@@ -74,6 +91,7 @@ void CustomerService::onAddVehicleReply()
         return;
     }
 
+    // The UI only needs completion here; list refresh is handled by callers.
     emit vehicleAdded();
 }
 
@@ -152,6 +170,8 @@ void CustomerService::onLoadSymptomFormsReply()
         return;
     reply->deleteLater();
 
+    // This handler currently relies on Qt's error flag and expects a JSON array
+    // on successful transport.
     if (reply->error() != QNetworkReply::NoError)
     {
         emit errorOccurred(reply->errorString());
@@ -177,6 +197,8 @@ void CustomerService::onCreateSymptomFormReply()
         return;
     }
 
+    // The create endpoint returns the created form object so callers can render
+    // server-assigned fields immediately.
     emit symptomFormCreated(QJsonDocument::fromJson(body).object());
 }
 
@@ -219,6 +241,8 @@ void CustomerService::onDeleteSymptomFormReply()
 
 void CustomerService::searchMechanics(const QString &specialty)
 {
+    // Build a single endpoint that supports both unfiltered and specialty-filtered
+    // queries to keep call sites simple.
     QString url = "/mechanics";
     if (!specialty.isEmpty())
         url += "?specialty=" + specialty;
@@ -235,6 +259,8 @@ void CustomerService::loadFavorites(UserId userId)
 
 void CustomerService::addFavorite(UserId userId, MechanicId mechanicId)
 {
+    // Stash the requested mechanic ID because the endpoint returns only an "ok"
+    // payload and the success signal needs to identify which row to update.
     m_pendingFavoriteMechanicId = mechanicId;
     QNetworkReply *reply = m_network->post(
         QString("/users/%1/favorites/%2").arg(userId).arg(mechanicId),
@@ -244,6 +270,8 @@ void CustomerService::addFavorite(UserId userId, MechanicId mechanicId)
 
 void CustomerService::removeFavorite(UserId userId, MechanicId mechanicId)
 {
+    // Mirror addFavorite: keep context locally so the async completion can emit
+    // a mechanic-specific signal.
     m_pendingFavoriteMechanicId = mechanicId;
     QNetworkReply *reply = m_network->deleteResource(
         QString("/users/%1/favorites/%2").arg(userId).arg(mechanicId));
@@ -302,6 +330,7 @@ void CustomerService::onAddFavoriteReply()
     }
 
     emit favoriteAdded(m_pendingFavoriteMechanicId);
+    // Reset after emission so stale IDs cannot leak into later unrelated replies.
     m_pendingFavoriteMechanicId = -1;
 }
 
@@ -343,6 +372,7 @@ void CustomerService::bookAppointment(const QJsonObject &body)
 
 void CustomerService::updateAppointmentStatus(const QJsonObject &appointment, const QString &nextStatus)
 {
+    // Validate ID client-side to avoid making a guaranteed-failing request.
     const qint64 appointmentId = appointment.value("appointmentId").toVariant().toLongLong();
     if (appointmentId <= 0)
     {
@@ -352,9 +382,13 @@ void CustomerService::updateAppointmentStatus(const QJsonObject &appointment, co
         return;
     }
 
+    // Reuse the current appointment payload and override status so optional
+    // fields already present (such as note/scheduledAt) can still flow through.
     QJsonObject payload = appointment;
     payload["status"] = nextStatus;
 
+    // Cache the requested status so success handling does not depend on response
+    // body shape.
     m_pendingAppointmentStatus = nextStatus;
     QNetworkReply *reply = m_network->patch(
         QString("/appointments/%1/status").arg(appointmentId),
@@ -369,6 +403,8 @@ void CustomerService::onLoadAppointmentsReply()
         return;
     reply->deleteLater();
 
+    // This path currently treats transport success as success and parses the
+    // endpoint response directly as an array.
     if (reply->error() != QNetworkReply::NoError)
     {
         emit errorOccurred(reply->errorString());
@@ -394,6 +430,8 @@ void CustomerService::onBookAppointmentReply()
         return;
     }
 
+    // The booking endpoint returns the created appointment payload so callers can
+    // update UI state without an immediate follow-up fetch.
     emit appointmentBooked(QJsonDocument::fromJson(body).object());
 }
 
@@ -409,6 +447,8 @@ void CustomerService::onUpdateAppointmentStatusReply()
 
     if (reply->error() != QNetworkReply::NoError || (status >= 400 && status != 0))
     {
+        // Emit both scoped and global service errors so pages listening to either
+        // signal can react consistently.
         const QString msg = NetworkUtils::extractErrorMessage(body, tr("Failed to update appointment status."));
         emit appointmentStatusUpdateFailed(msg);
         emit errorOccurred(msg);

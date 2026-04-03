@@ -1,9 +1,8 @@
-// --------------------------------------------------------------------------
-// This file is responsible for handling all user authentication.
-// It acts as a middleman between the User Interface (the screens) and
-// the server (the backend). It takes the user's typed information, packages
-// it up, sends it over the internet, and tells the UI if it worked or failed.
-// --------------------------------------------------------------------------
+/**
+ * @file AuthService.cpp
+ * @brief Implementation of AuthService — handles user registration and login by communicating with the backend API.
+ * @author Aaron Serro, Daimen Miller, Kalan Roye, Sviatoslav Kolodii, Shane Edelstein
+ */
 
 #include "AuthService.h"
 #include <QNetworkReply> // Let's us receive responses from our web requests
@@ -14,26 +13,27 @@
 // This creates a shortcut so we can just type 'json' instead of 'nlohmann::json' every time
 using json = nlohmann::json;
 
-namespace {
-QString extractBackendErrorMessage(const std::string &responseData)
+namespace
 {
-  if (responseData.empty())
+  QString extractBackendErrorMessage(const std::string &responseData)
+  {
+    if (responseData.empty())
+      return {};
+
+    try
+    {
+      const json j = json::parse(responseData);
+      const std::string message =
+          j.value("error", j.value("message", j.value("detail", std::string{})));
+      if (!message.empty())
+        return QString::fromStdString(message);
+    }
+    catch (...)
+    {
+    }
+
     return {};
-
-  try
-  {
-    const json j = json::parse(responseData);
-    const std::string message =
-        j.value("error", j.value("message", j.value("detail", std::string{})));
-    if (!message.empty())
-      return QString::fromStdString(message);
   }
-  catch (...)
-  {
-  }
-
-  return {};
-}
 } // namespace
 
 // --------------------------------------------------------------------------
@@ -51,43 +51,52 @@ AuthService::AuthService(TorqueNetworkManager *networkManager, QObject *parent)
 // and sends it to the server to create a new account.
 // --------------------------------------------------------------------------
 void AuthService::registerAccount(const std::string &fullName, const std::string &email,
-                                  const std::string &phone,    const std::string &password,
+                                  const std::string &phone, const std::string &password,
                                   bool isMechanic,
                                   const std::string &shopName,
                                   const std::string &hourlyRate,
                                   const std::string &specialties)
 {
-    json j;
-    j["fullName"] = fullName;
-    j["email"]    = email;
-    j["phone"]    = phone;
-    j["password"] = password;
-    j["role"]     = isMechanic ? "mechanic" : "customer";
+  json j;
+  j["fullName"] = fullName;
+  j["email"] = email;
+  j["phone"] = phone;
+  j["password"] = password;
+  j["role"] = isMechanic ? "mechanic" : "customer";
 
-    if (isMechanic) {
-        j["shopName"] = shopName;
+  if (isMechanic)
+  {
+    j["shopName"] = shopName;
 
-        if (!hourlyRate.empty()) {
-            try   { j["hourlyRate"] = std::stod(hourlyRate); }
-            catch (...) { j["hourlyRate"] = 0.0; }
-        }
-
-        // Split CSV specialties into a JSON array
-        json specsArray = json::array();
-        std::stringstream ss(specialties);
-        std::string token;
-        while (std::getline(ss, token, ',')) {
-            const auto start = token.find_first_not_of(" \t");
-            const auto end   = token.find_last_not_of(" \t");
-            if (start != std::string::npos)
-                specsArray.push_back(token.substr(start, end - start + 1));
-        }
-        j["specialties"] = specsArray;
+    if (!hourlyRate.empty())
+    {
+      try
+      {
+        j["hourlyRate"] = std::stod(hourlyRate);
+      }
+      catch (...)
+      {
+        j["hourlyRate"] = 0.0;
+      }
     }
 
-    QByteArray body = QByteArray::fromStdString(j.dump());
-    QNetworkReply *reply = network->post("/auth/register", body);
-    connect(reply, &QNetworkReply::finished, this, &AuthService::onRegisterFinished);
+    // Split CSV specialties into a JSON array
+    json specsArray = json::array();
+    std::stringstream ss(specialties);
+    std::string token;
+    while (std::getline(ss, token, ','))
+    {
+      const auto start = token.find_first_not_of(" \t");
+      const auto end = token.find_last_not_of(" \t");
+      if (start != std::string::npos)
+        specsArray.push_back(token.substr(start, end - start + 1));
+    }
+    j["specialties"] = specsArray;
+  }
+
+  QByteArray body = QByteArray::fromStdString(j.dump());
+  QNetworkReply *reply = network->post("/auth/register", body);
+  connect(reply, &QNetworkReply::finished, this, &AuthService::onRegisterFinished);
 }
 // --------------------------------------------------------------------------
 // onRegisterFinished: This function wakes up automatically the moment the

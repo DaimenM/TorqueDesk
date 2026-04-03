@@ -1,3 +1,10 @@
+/**
+ * @file TorqueNetworkManager.cpp
+ * @brief Implementation of TorqueNetworkManager — centralized API communication,
+ *        authentication token management, and global error handling.
+ * @author Shane Edelstein
+ */
+
 #include "TorqueNetworkManager.h"
 
 TorqueNetworkManager::TorqueNetworkManager(QObject *parent)
